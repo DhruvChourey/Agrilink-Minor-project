@@ -1,6 +1,6 @@
 // Everything the price screens draw, in one request instead of one per crop and mandi
 import { MandiPrice } from '../models/index.js'
-import { listCommodities, activeMandis } from './prices.js'
+import { listCommodities, activeMandis, shownRow } from './prices.js'
 import { getForecast } from './forecast.js'
 
 export async function snapshot(days) {
@@ -11,11 +11,11 @@ export async function snapshot(days) {
       const history = await MandiPrice.find({ commodityId: commodity._id, mandiId: mandi._id })
         .sort({ date: -1 })
         .limit(days)
-        .select('-_id date minPrice maxPrice modalPrice arrivals filled')
+        .select('-_id date minPrice maxPrice modalPrice arrivals filled source')
         .lean()
       if (history.length < 2) return null
       const { days: forecast } = await getForecast(commodity._id, mandi._id)
-      return { commodity: commodity.slug, mandi: mandi.slug, history: history.reverse(), forecast }
+      return { commodity: commodity.slug, mandi: mandi.slug, history: history.reverse().map(shownRow), forecast }
     }),
   )
   const series = rows.filter(Boolean)

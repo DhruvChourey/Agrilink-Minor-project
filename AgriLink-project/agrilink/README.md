@@ -9,7 +9,7 @@ AgriLink helps farmers and FPOs in Madhya Pradesh see mandi prices, a 7-day pric
 mandi that pays most after transport. Buyers bid directly on farmers' produce lots. An accepted bid
 becomes an order that both sides can follow. The pilot covers 5 crops and 8 mandis.
 
-> The prices are **sample data** and the forecast is a **placeholder**. Read
+> Price history is mostly **sample data** and the forecast is a **placeholder**. Read
 > [Known limitations](#known-limitations) before quoting any number.
 
 ## Tech stack
@@ -63,6 +63,8 @@ In `backend/.env` set:
   in the password (`@` is `%40`, `#` is `%23`).
 - `JWT_SECRET`: at least 32 random characters. To make one:
   `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
+
+For live prices, also set `DATA_GOV_API_KEY` (from **My Account** on [data.gov.in](https://data.gov.in)).
 
 The other values work as they are. Never commit a `.env` file.
 
@@ -173,8 +175,12 @@ They write test records to your database. The reset request does nothing until y
   about accuracy on real markets. On some seeded crops it does worse than assuming the price stays
   the same.
 - **The ML service is planned.** There is no `ml/` folder yet.
-- **Prices are sample data.** Live sync from data.gov.in runs only when `DATA_GOV_API_KEY` is set,
-  and it has not been tried with a real key.
+- **Price history is mostly sample data.** With `DATA_GOV_API_KEY` set, the sync adds real prices from
+  data.gov.in. That feed only holds the current day, so real history builds up one day at a time and
+  the sample days before it stay.
+- A mandi that reports no price for a crop keeps its last stored price.
+- While sample and real prices are mixed, the jump between them distorts the 7-day forecast, the
+  day-on-day change and the hold/sell advice.
 
 **Messages and accounts**
 

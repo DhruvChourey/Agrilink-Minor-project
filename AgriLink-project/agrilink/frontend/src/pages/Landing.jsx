@@ -315,7 +315,7 @@ function VForecast() {
         <path d={fp} fill="none" stroke="rgb(var(--accent-600))" strokeWidth="2.2" strokeDasharray="5 4" />
         <text x={x(h.length - 1) + 6} y="14" fontSize="11" fill="rgb(var(--ink-3))">forecast</text>
       </svg>
-      <div className="mt-2 text-[12px] text-ink-3">{MODEL_LABEL}{model?.mape != null && ` · MAPE ${model.mape}% vs naive ${model.naiveMape}% on sample prices`}</div>
+      <div className="mt-2 text-[12px] text-ink-3">{MODEL_LABEL}{model?.mape != null && ` · MAPE ${model.mape}% vs naive ${model.naiveMape}% on mostly sample prices`}</div>
     </div>
   )
 }
@@ -411,7 +411,7 @@ function Numbers() {
     { v: 5, l: 'pilot crops', s: 'onion, tomato, potato, wheat, soybean' },
     { v: 8, l: 'mandis in Madhya Pradesh', s: 'Malwa and Bhopal belts' },
     // Read from the API, so it is not animated like the fixed counts
-    { live: model?.mape != null ? model.mape : '—', l: '% forecast MAPE · baseline-v0', s: model?.mape != null ? `placeholder, on sample prices (naive ${model.naiveMape}%). XGBoost + LSTM ensemble planned` : MODEL_LABEL },
+    { live: model?.mape != null ? model.mape : '—', l: '% forecast MAPE · baseline-v0', s: model?.mape != null ? `placeholder, on mostly sample prices (naive ${model.naiveMape}%). XGBoost + LSTM ensemble planned` : MODEL_LABEL },
     { v: 7, l: 'day price horizon', s: 'refreshed every morning' },
   ]
   return (
@@ -425,7 +425,7 @@ function Numbers() {
           </div>
         ))}
       </div>
-      <p className="wrap pb-6 text-[12px] text-ink-3">The forecast figure is measured by the server on the stored sample prices, not on real market history.</p>
+      <p className="wrap pb-6 text-[12px] text-ink-3">The forecast figure is measured by the server on the stored prices, which are mostly sample data rather than real market history.</p>
     </section>
   )
 }

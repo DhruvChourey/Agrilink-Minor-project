@@ -95,7 +95,7 @@ export function hydrate({ commodities, mandis, series }, km = {}) {
     FORECAST[c.slug] = {}
   }
   for (const s of series) {
-    HISTORY[s.commodity][s.mandi] = s.history.map((d) => ({ date: d.date, min: d.minPrice, max: d.maxPrice, modal: d.modalPrice, arrivals: d.arrivals ?? 0 }))
+    HISTORY[s.commodity][s.mandi] = s.history.map((d) => ({ date: d.date, min: d.minPrice, max: d.maxPrice, modal: d.modalPrice, arrivals: d.arrivals ?? 0, source: d.source }))
     FORECAST[s.commodity][s.mandi] = s.forecast.map((d) => ({ date: d.date, modal: d.modal, lo: d.lo, hi: d.hi }))
   }
   MANDIS.splice(0, MANDIS.length, ...mandis

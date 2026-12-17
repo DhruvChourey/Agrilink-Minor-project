@@ -5,7 +5,8 @@ import { User, Commodity, Mandi, MandiPrice, Notification } from '../src/models/
 import { baselineForecast } from '../src/services/forecast.js'
 import { netPerQtl } from '../src/services/bestMandi.js'
 import { roadKm, haversineKm } from '../src/services/osrm.js'
-import { normalise } from '../src/services/agmarknet.js'
+import { normalise, fetchRecords } from '../src/services/agmarknet.js'
+import { shownRow } from '../src/services/prices.js'
 import { interpolate, runPriceSync } from '../src/services/priceSync.js'
 
 const day = (n) => new Date(Date.UTC(2026, 0, n))
@@ -76,5 +77,20 @@ describe('sync without an API key', () => {
     expect(await Notification.countDocuments({ kind: 'price', channel: 'SMS' })).toBe(2)
     expect(spy).not.toHaveBeenCalled()
     spy.mockRestore()
+  })
+})
+
+describe('data.gov.in feed', () => {
+  test('keeps only the exact crop: "Potato" must not pull in "Sweet Potato"', async () => {
+    const records = [{ commodity: 'Potato' }, { commodity: 'Sweet Potato' }]
+    const spy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ records }) })
+    expect(await fetchRecords('test-key', 'Potato')).toEqual([{ commodity: 'Potato' }])
+    spy.mockRestore()
+  })
+
+  test('a live row does not show the sample arrivals left on it', () => {
+    const row = { modalPrice: 100, arrivals: 424 }
+    expect(shownRow({ ...row, source: 'agmarknet' })).toEqual({ modalPrice: 100, source: 'agmarknet' })
+    expect(shownRow({ ...row, source: 'seed' })).toEqual({ ...row, source: 'seed' })
   })
 })

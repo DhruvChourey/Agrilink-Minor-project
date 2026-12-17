@@ -16,6 +16,9 @@ export async function getMandi(slug) {
 export const listCommodities = () => Commodity.find().sort({ nameEn: 1 }).select('-__v').lean()
 export const activeMandis = () => Mandi.find({ active: true }).sort({ nameEn: 1 }).select('-__v').lean()
 
+// The data.gov.in feed has no arrivals, so a row it updated may still hold the sample figure
+export const shownRow = ({ arrivals, ...row }) => (row.source === 'agmarknet' ? row : { ...row, arrivals })
+
 export const latestPrice = (commodityId, mandiId) => MandiPrice.findOne({ commodityId, mandiId }).sort({ date: -1 }).lean()
 
 // Latest price in every mandi, with the change from the day before
@@ -50,7 +53,7 @@ export async function history(commoditySlug, mandiSlug, days) {
   const rows = await MandiPrice.find({ commodityId: commodity._id, mandiId: mandi._id })
     .sort({ date: -1 })
     .limit(days)
-    .select('-_id date minPrice maxPrice modalPrice arrivals filled')
+    .select('-_id date minPrice maxPrice modalPrice arrivals filled source')
     .lean()
-  return rows.reverse()
+  return rows.reverse().map(shownRow)
 }

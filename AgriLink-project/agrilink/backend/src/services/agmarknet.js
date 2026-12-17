@@ -1,7 +1,7 @@
 // Daily mandi prices from data.gov.in (Agmarknet)
 const RESOURCE = 'https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070'
 
-// Agmarknet's spelling of our crops
+// Agmarknet's spelling of our crops (checked against the live feed, 17 Dec 2026)
 export const AGMARKNET_NAMES = { onion: 'Onion', tomato: 'Tomato', potato: 'Potato', wheat: 'Wheat', soybean: 'Soyabean' }
 
 export async function fetchRecords(apiKey, commodityName) {
@@ -15,13 +15,15 @@ export async function fetchRecords(apiKey, commodityName) {
   const res = await fetch(`${RESOURCE}?${params}`, { signal: AbortSignal.timeout(20000) })
   // The URL holds the key, so it must not appear in the message
   if (!res.ok) throw new Error(`data.gov.in answered ${res.status}`)
-  return (await res.json()).records ?? []
+  const records = (await res.json()).records ?? []
+  // The API's commodity filter is a text match: "Potato" also returns "Sweet Potato"
+  return records.filter((r) => tidy(r).commodity?.toLowerCase() === commodityName.toLowerCase())
 }
 
 // "Indore(F&V) APMC" -> "indore"
 const marketSlug = (name = '') => name.replace(/\(.*?\)/g, '').replace(/apmc/i, '').trim().toLowerCase().replace(/\s+/g, '-')
 
-// Field names vary in case between responses, e.g. Modal_Price or Modal_x0020_Price
+// The feed sends lower case names (modal_price); older exports used Modal_x0020_Price
 const tidy = (record) => Object.fromEntries(Object.entries(record).map(([k, v]) => [k.toLowerCase().replaceAll('_x0020_', '_'), v]))
 
 function parseDate(text = '') {

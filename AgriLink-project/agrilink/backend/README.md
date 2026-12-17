@@ -89,7 +89,8 @@ The time of the last sync is kept in memory, so a restart clears it.
 ## Prices, forecast and SMS
 
 - **Sync:** runs daily at 06:00 IST. With `DATA_GOV_API_KEY` empty it fetches nothing; alerts are
-  still checked against the stored prices.
+  still checked against the stored prices. The data.gov.in feed only holds the current day. A real price
+  replaces any stored price for the same mandi, crop and date; mandis that did not report keep theirs.
 - **Forecast:** `baseline-v0`, a 7 day moving average carried along the 14 day trend, with a
   low/high band. `trend` is `hold` above +3% over 7 days, else `sell`.
 - **Distance:** OSRM road distance; if it fails or takes over 3 seconds, straight line × 1.28.

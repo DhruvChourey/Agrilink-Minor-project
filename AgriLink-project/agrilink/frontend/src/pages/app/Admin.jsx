@@ -242,7 +242,7 @@ export default function Admin() {
                 )
               })}
             </ul>
-            <p className="mt-3 text-[12px] text-ink-3">Dark bar: {modelName}. Light bar: naive (last known price). Measured 7 days ahead on the stored sample prices. XGBoost + LSTM ensemble planned.</p>
+            <p className="mt-3 text-[12px] text-ink-3">Dark bar: {modelName}. Light bar: naive (last known price). Measured 7 days ahead on the stored prices, mostly sample data. XGBoost + LSTM ensemble planned.</p>
           </section>
         </div>
       </div>

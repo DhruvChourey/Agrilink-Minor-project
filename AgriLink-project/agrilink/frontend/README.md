@@ -8,7 +8,7 @@ Multi-page React frontend for **AgriLink: Smart Farmer Market Linkage and Price 
 
 Once signed in, every screen reads and writes through the Express backend in `../backend`. The sample data in `src/lib/data.js` is only used when `VITE_DEMO=true` or the server cannot be reached.
 
-Prices are still the seeded sample prices (until data.gov.in is connected), and the forecast is **baseline-v0 (placeholder) - XGBoost + LSTM ensemble planned**.
+Price history is mostly seeded sample data (the data.gov.in sync adds real prices a day at a time), and the forecast is **baseline-v0 (placeholder) - XGBoost + LSTM ensemble planned**.
 
 ## Run it
 

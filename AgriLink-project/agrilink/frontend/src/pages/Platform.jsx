@@ -103,7 +103,7 @@ export default function Platform() {
             <h2 className="text-[34px] md:text-[46px] font-semibold tracking-[-0.04em] leading-[1.03]">Planned: two models, blended 60 / 40.</h2>
             <p className="mt-5 text-ink-2 text-[17px] leading-relaxed">XGBoost will read lagged prices, rolling volatility and calendar features; an LSTM will keep the 7-day path smooth. Until then, baseline-v0 (placeholder) - XGBoost + LSTM ensemble planned - carries a moving average along the recent trend and is measured against a naive “price stays the same” forecast.</p>
             <div className="mt-8 grid grid-cols-2 gap-3">
-              {[['MAPE', percent(model?.mape), 'baseline-v0, sample prices'], ['Naive MAPE', percent(model?.naiveMape), 'price stays the same'], ['Model', 'v0', 'placeholder'], ['Horizon', '7 days', 'ahead']].map(([k, v, s]) => (
+              {[['MAPE', percent(model?.mape), 'baseline-v0, mostly sample prices'], ['Naive MAPE', percent(model?.naiveMape), 'price stays the same'], ['Model', 'v0', 'placeholder'], ['Horizon', '7 days', 'ahead']].map(([k, v, s]) => (
                 <div key={k} className="card p-5"><div className="label">{k}</div><div className="num text-[30px] font-semibold tracking-tight mt-1">{v}</div><div className="text-[13px] text-ink-3">{s}</div></div>
               ))}
             </div>

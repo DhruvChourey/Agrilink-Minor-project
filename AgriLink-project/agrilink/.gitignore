@@ -12,3 +12,6 @@ coverage/
 
 *.log
 .DS_Store
+
+# Local database backups
+backups/

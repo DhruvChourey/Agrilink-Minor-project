@@ -79,7 +79,7 @@ export default function Dashboard() {
                 <span className="text-ink-3 text-[14px]">/ qtl</span>
                 <Delta v={change(cid, 'indore')} />
               </div>
-              <div className="mt-2 text-[13px] text-ink-3 num">Min {inr(now.min)} · Max {inr(now.max)} · {now.arrivals} qtl arrived</div>
+              <div className="mt-2 text-[13px] text-ink-3 num">Min {inr(now.min)} · Max {inr(now.max)}{now.arrivals > 0 && ` · ${now.arrivals} qtl arrived`}</div>
             </div>
             <div className={cx('rounded-2xl px-4 py-3 max-w-[260px]', hold ? 'bg-haldi-100' : 'bg-up/10')}>
               <div className={cx('text-[15px] font-semibold', hold ? 'text-haldi-ink' : 'text-up')}>{hold ? t('Hold for 3–4 days') : t('Sell today')}</div>
@@ -179,7 +179,7 @@ export default function Dashboard() {
           ) })}
         </div>
       </section>
-      <p className="mt-6 text-[12px] text-ink-3 flex items-center gap-1.5"><Info size={13} />{state.live ? 'Prices come from your AgriLink server (sample data until data.gov.in is connected).' : 'Demo mode with sample prices.'} Forecast: {MODEL_LABEL}.</p>
+      <p className="mt-6 text-[12px] text-ink-3 flex items-center gap-1.5"><Info size={13} />{state.live ? 'Prices are from data.gov.in where the mandi reported, otherwise sample data.' : 'Demo mode with sample prices.'} Forecast: {MODEL_LABEL}.</p>
     </div>
   )
 }

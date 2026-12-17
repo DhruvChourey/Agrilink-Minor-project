@@ -21,6 +21,13 @@ export default function Prices() {
   const c = commodity(cid), m = mandi(mid)
   const fc = FORECAST[cid][mid]
 
+  // "Live" only for mandis whose newest price really came from data.gov.in
+  const liveDay = MANDIS.map((x) => latest(cid, x.id)).filter((d) => d.source === 'agmarknet').map((d) => d.date).sort().at(-1)
+  const silent = MANDIS.filter((x) => latest(cid, x.id).source !== 'agmarknet' || latest(cid, x.id).date !== liveDay)
+  const sub = liveDay
+    ? `Live data from data.gov.in (${shortDate(liveDay)}). ${silent.length ? `No report from ${silent.map((x) => x.en).join(', ')} for ${c.en}, so the last stored price is shown there. ` : ''}Older history is sample data.`
+    : 'Daily min, max and modal rates with a 7-day forecast for every mandi and crop. Sample data (live sync from data.gov.in when an API key is set).'
+
   const rows = useMemo(() => {
     return MANDIS.filter((x) => (x.en + x.hi + x.district).toLowerCase().includes(q.toLowerCase()))
       .map((x) => ({ ...x, d: latest(cid, x.id), ch: change(cid, x.id), f: forecastChange(cid, x.id) }))
@@ -31,7 +38,7 @@ export default function Prices() {
 
   return (
     <div>
-      <PageHead title={t('Mandi prices')} sub="Daily min, max and modal rates with a 7-day forecast for every mandi and crop. Sample data (live sync from data.gov.in when an API key is set).">
+      <PageHead title={t('Mandi prices')} sub={sub}>
         <button className="btn btn-ghost btn-sm" onClick={() => notify('CSV export runs on the API in the full build (GET /api/prices/latest).')}><Download size={15} />Export CSV</button>
       </PageHead>
 
@@ -85,7 +92,7 @@ export default function Prices() {
           <section className="rounded-2xl bg-field text-white p-5" data-anim>
             <div className="flex items-center gap-2 text-[13px] text-white/60"><Cpu size={15} />Forecast model</div>
             <div className="mt-2 font-semibold">{MODEL_LABEL}</div>
-            <div className="text-[13px] text-white/55">Error measured 7 days ahead on the stored sample prices</div>
+            <div className="text-[13px] text-white/55">Error measured 7 days ahead on the stored prices, mostly sample data</div>
             <div className="mt-4 grid grid-cols-2 gap-2 text-[13px]">
               {[['MAPE · all crops', percent(model?.mape)], ['Naive · all crops', percent(model?.naiveMape)], [`MAPE · ${c.en}`, percent(model?.byCommodity.find((x) => x.commodity === cid)?.mape)], [`Naive · ${c.en}`, percent(model?.byCommodity.find((x) => x.commodity === cid)?.naiveMape)]].map(([k, v]) => (
                 <div key={k} className="rounded-xl bg-white/[0.07] p-2.5"><div className="text-white/55">{k}</div><div className="num mt-0.5">{v}</div></div>
@@ -124,7 +131,7 @@ export default function Prices() {
             </tbody>
           </table>
         </div>
-        <p className="px-5 md:px-6 py-4 text-[12px] text-ink-3 border-t border-line">Sample data shaped like the mandiprices and priceforecasts collections.</p>
+        <p className="px-5 md:px-6 py-4 text-[12px] text-ink-3 border-t border-line">{liveDay ? 'Prices before the live sync are sample data.' : 'Sample data shaped like the mandiprices and priceforecasts collections.'}</p>
       </section>
     </div>
   )
