@@ -1,0 +1,306 @@
+# AgriLink — Smart Farmer Market Linkage and Price Discovery Platform
+
+Minor project, Department of CSE, Acropolis Institute of Technology and Research (AITR), Indore.
+Team: Harsh Yadav, Dhruv Chourey, Devanshu Shukla. Guide: Dr Leeladhar Chourasiya.
+
+AgriLink helps farmers and FPOs in Madhya Pradesh see today's mandi prices, a 7-day price
+forecast and the mandi that pays most after transport. It also lets verified buyers bid
+directly on farmers' produce lots.
+
+> **Current scope: frontend + backend only.** The ML service (`ml/`) comes later.
+> Until then the backend serves a simple baseline forecast and does the best-mandi
+> ranking itself (see "ML placeholder" below). Do not create `ml/` unless asked.
+
+---
+
+## 1. Repository layout
+
+```
+agrilink/
+├── CLAUDE.md            ← this file
+├── frontend/            ← DONE. React app. Do not redesign.
+├── backend/             ← Node.js + Express + MongoDB (build this)
+└── ml/                  ← LATER. Python FastAPI (XGBoost + LSTM). Not now.
+```
+
+---
+
+## 2. Tech stack (must match the project report)
+
+| Layer | Stack |
+|---|---|
+| Frontend | React 19 + Vite, Tailwind CSS 3, Chart.js (react-chartjs-2), GSAP + ScrollTrigger + SplitText, Lenis, Three.js, lucide-react |
+| Backend | Node.js v20+, Express.js, Mongoose, JWT (HS256), bcrypt, node-cron, express-rate-limit, express-validator (or zod), helmet, cors, morgan |
+| Database | MongoDB Atlas, database name `agrilink_db` |
+| External | data.gov.in Agmarknet mandi price API, OSRM routing API, SMS gateway (mocked in development) |
+| Testing | Jest + Supertest (backend), mongodb-memory-server for tests, Postman collection |
+| Later | Python 3.11+, FastAPI + Uvicorn, Pydantic, Pandas, Scikit-learn, XGBoost, TensorFlow/Keras LSTM, PyTest |
+
+Use ES modules (`"type": "module"`) in the backend. Keep dependencies minimal.
+
+---
+
+## 3. Frontend (already built). What you need to know
+
+Location: `frontend/`. Run with `npm install && npm run dev` (Vite, port 5173).
+
+**Routing** is plain hash names (`#dashboard`, not `#/dashboard`), handled in `src/lib/router.js`.
+Routes:
+
+| Route | Page file | Who uses it |
+|---|---|---|
+| `#` | `pages/Landing.jsx` | public website (3D hero) |
+| `#platform` | `pages/Platform.jsx` | architecture page |
+| `#login` | `pages/auth/LoginChooser.jsx` | choose role |
+| `#login-farmer` | `pages/auth/FarmerLogin.jsx` | farmer / FPO OTP sign-in + register |
+| `#login-buyer` | `pages/auth/BuyerLogin.jsx` | buyer OTP sign-in + business register |
+| `#login-admin` | `pages/auth/AdminLogin.jsx` | admin email + password + 6-digit TOTP |
+| `#dashboard` | `pages/app/Dashboard.jsx` | farmer |
+| `#prices` | `pages/app/Prices.jsx` | all roles |
+| `#best-mandi` | `pages/app/BestMandi.jsx` | farmer, buyer |
+| `#new-listing` | `pages/app/NewListing.jsx` | farmer |
+| `#listings` | `pages/app/MyListings.jsx` | farmer (bids + accept) |
+| `#market` | `pages/app/Market.jsx` | buyer (filters + bid) |
+| `#orders` | `pages/app/Orders.jsx` | farmer, buyer |
+| `#alerts` | `pages/app/Alerts.jsx` | farmer, buyer |
+| `#admin` | `pages/app/Admin.jsx` | admin |
+
+**State today is fake/local:**
+- `src/lib/data.js` holds sample commodities, mandis, 60 days of generated price history,
+  7-day forecasts, `rankMandis()` (best-mandi rule), and `SEED` (user, listings, bids,
+  orders, notifications, alerts).
+- `src/lib/store.jsx` is a `useReducer` store saved to localStorage. Actions:
+  `set`, `reset`, `listing`, `bid`, `accept`, `advance`, `alert`, `unalert`.
+  It also holds UI settings: `role`, `lang`, `theme`, `palette`, `fx`, `side`, `authed`.
+- UI settings (theme, palette, effects, sidebar, language) stay in localStorage. Only
+  **business data** moves to the API.
+
+**Design rules for any frontend change:**
+- Do NOT change the look, colours, animations or layout. Only wire data.
+- Colours come from CSS variables in `src/index.css` (5 palettes via `data-palette`).
+  Never hard-code hex colours in components.
+- Use the existing components: `card`, `btn btn-primary`, `Badge`, `Stat`, `Modal`, `Toast`
+  (`notify(msg, 'ok' | 'err' | 'sms')`), `PageHead`, `Segmented`.
+- Keep Hindi/English working through `t()` from the store (`src/lib/i18n.js`).
+- Show loading states as skeletons inside the existing cards, and errors with `notify(..., 'err')`.
+
+---
+
+## 4. Domain rules (the important logic)
+
+- **Roles:** `farmer`, `fpo`, `buyer`, `admin`. In the UI, `fpo` users see the farmer console.
+- **Login:**
+  - Farmer / FPO / buyer: mobile OTP. 6 digits, valid 5 minutes, max 5 tries, rate-limit
+    `send-otp` (e.g. 3 per 10 min per phone, 20 per hour per IP). Store only a bcrypt hash of the OTP.
+  - Admin: email + password (bcrypt) followed by a TOTP code (authenticator app, `otplib`).
+    No self sign-up for admins; create the first admin with a seed script.
+  - Indian mobile numbers: `/^[6-9]\d{9}$/`. GSTIN (optional, buyers): `/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/`.
+- **JWT:** HS256, claims `{ sub: userId, role }`, 7-day expiry. Send as `Authorization: Bearer <token>`.
+  Cross-role mutations return **403**.
+- **Listings:** quantity > 0 (qtl), floorPrice > 0 (₹/qtl), grade `A | B | C`, status `OPEN | SOLD | CANCELLED`.
+- **Bids:** `bidPrice >= listing.floorPrice`, else **HTTP 400** with message
+  `"Bid is below the farmer's floor price of ₹X/qtl"`. Buyers can't bid on SOLD lots or
+  on their own lots. Status `PENDING | ACCEPTED | REJECTED`.
+- **Accept bid (atomic, MongoDB transaction):** create the order, mark the listing SOLD,
+  mark this bid ACCEPTED and all other bids on the lot REJECTED, then send SMS to the
+  farmer and the buyer. Accepting twice must be impossible.
+- **Order stages:** `0 Confirmed → 1 Dispatched → 2 In transit → 3 Completed`. Either party can
+  advance; each change logs a notification + SMS.
+- **Best mandi:** `net per qtl = expected modal − (road km × ₹ per km ÷ quantity) − 1% market fee`.
+  Vehicle rates: tractor trolley ₹22/km, mini truck ₹28/km, 407 truck ₹35/km.
+  Distance from OSRM `/route/v1/driving`; if OSRM fails or takes > 3 s, use Haversine × 1.28.
+- **Price sync:** node-cron daily at **06:00 IST** (`TZ=Asia/Kolkata`). Fetch Agmarknet rows for
+  the pilot crops and mandis from data.gov.in, normalise names, upsert into `mandiprices`.
+  Fill a missing day by linear interpolation and set `filled: true`. Admin can trigger a sync manually.
+- **Price alerts:** when a synced modal price crosses a user's alert (`>` or `<`), send one SMS
+  per alert per day.
+- **SMS:** a provider interface `sendSms(phone, text)`. In development it only logs to the console
+  and the `notifications` collection. A real provider (e.g. MSG91/Fast2SMS) is plugged in later via env.
+- **Pilot data:** 5 crops (onion, tomato, potato, wheat, soybean). 8 MP mandis: Indore, Dewas,
+  Ujjain, Shajapur, Sehore, Bhopal, Ratlam, Mandsaur, with lat/lng from `frontend/src/lib/data.js`.
+- **Out of scope:** payments, escrow, logistics booking.
+
+---
+
+## 5. Database: exactly 9 collections (from the report)
+
+| Collection | Key fields |
+|---|---|
+| `users` | name, phone (unique, sparse), email (admins), passwordHash + totpSecret (admins), role, language `hi/en`, district, village, location (GeoJSON Point, 2dsphere), crops[], business {name, type, city, gstin, apmcLicence} for buyers, fpo {name, regNo, members} for FPOs, **alerts[]** {commodityId, mandiId, op, price, on, lastSentAt}, otp {hash, expiresAt, tries}, createdAt |
+| `commodities` | slug, nameEn, nameHi, category, unit `quintal`, color |
+| `mandis` | slug, nameEn, nameHi, district, state `MP`, location (GeoJSON Point), feePct (0.01), active |
+| `mandiprices` | mandiId, commodityId, date, minPrice, maxPrice, modalPrice, arrivals, filled, source. **Unique index `{ mandiId, commodityId, date }`** |
+| `priceforecasts` | mandiId, commodityId, forecastDate, generatedAt, days[] {date, modal, lo, hi}, modelVersion, metrics {mae, rmse, mape} |
+| `listings` | code `LST-1042`, farmerId, commodityId, quantity, grade, floorPrice, note, photos[], readyFrom, pickup {village, district, location}, status, createdAt |
+| `bids` | code `BID-3301`, listingId, buyerId, bidPrice, status, createdAt. Index `{ listingId, bidPrice: -1 }` |
+| `orders` | code `ORD-509`, listingId, bidId, farmerId, buyerId, commodityId, quantity, finalPrice, totalAmount, stage (0–3), stageHistory[] {stage, at, by}, createdAt |
+| `notifications` | userId, kind `bid / price / forecast / order / listing / system`, channel `SMS / App`, text, meta, sentAt, read |
+
+Price alerts live inside `users.alerts` so the database stays at 9 collections as in the report.
+Human-readable codes (`LST-`, `BID-`, `ORD-`) come from a small counter helper.
+
+---
+
+## 6. REST API
+
+Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_FLOOR", "message": "..." } }`.
+
+**Auth**
+| Method | Route | Role | Notes |
+|---|---|---|---|
+| POST | `/auth/send-otp` | public | `{ phone }` → sends a 6-digit OTP (logged in dev) |
+| POST | `/auth/verify-otp` | public | `{ phone, otp }` → `{ token, user, isNew }` |
+| POST | `/auth/register` | authed (new user) | farmer/FPO or buyer profile; validates GSTIN |
+| POST | `/auth/admin/login` | public | `{ email, password }` → `{ challengeId }` |
+| POST | `/auth/admin/totp` | public | `{ challengeId, code }` → `{ token, user }` |
+| GET | `/auth/me` | any | current user |
+| PATCH | `/auth/me` | any | update language, district, crops |
+
+**Prices**
+| Method | Route | Role | Notes |
+|---|---|---|---|
+| GET | `/commodities` | public | list |
+| GET | `/mandis` | public | list with coordinates |
+| GET | `/prices/latest?commodity=onion` | any | latest min/max/modal per mandi + today's change % |
+| GET | `/prices/history?commodity=&mandi=&days=30` | any | daily series |
+| GET | `/prices/forecast?commodity=&mandi=` | any | 7 days + trend badge (`hold` / `sell`) |
+| POST | `/prices/best-mandi` | farmer, buyer | `{ commodity, quantity, ratePerKm, useForecast, from? }` → ranked list with gross, transport, fees, net, km |
+
+**Listings, bids, orders**
+| Method | Route | Role | Notes |
+|---|---|---|---|
+| POST | `/listings` | farmer, fpo | create; response includes the floor-price advisory |
+| GET | `/listings` | any | filters: `commodity, grade, status, radiusKm, near, mine=true, sort` |
+| GET | `/listings/:id` | any | includes bids (farmer owner sees all, buyer sees own) |
+| PATCH | `/listings/:id` | owner | edit while OPEN, or cancel |
+| GET | `/listings/advisory?commodity=&grade=&quantity=` | farmer | suggested floor range + best mandi |
+| POST | `/listings/:id/bids` | buyer | 400 if below floor; SMS to farmer |
+| POST | `/listings/:id/bids/:bidId/accept` | owner farmer | transaction; returns the order |
+| GET | `/orders` | farmer, buyer | own orders |
+| PATCH | `/orders/:id/advance` | party to the order | next stage + SMS |
+
+**Notifications and alerts**
+| Method | Route | Role |
+|---|---|---|
+| GET | `/notifications?channel=` | any |
+| PATCH | `/notifications/:id/read` | any |
+| GET / POST / PATCH / DELETE | `/alerts`, `/alerts/:id` | farmer, buyer |
+
+**Admin**
+| Method | Route | Notes |
+|---|---|---|
+| GET | `/admin/metrics` | users by role, open listings, pending bids, orders, trade value, trades per day, ingestion health grid, model MAPE |
+| POST | `/admin/sync` | run the Agmarknet sync now |
+| GET / POST / PATCH | `/admin/mandis`, `/admin/commodities` | master data |
+| GET | `/admin/users` | list with filters |
+| POST | `/admin/reset-demo` | dev only: re-seed sample data |
+
+`GET /health` returns `{ ok: true, db: "up" }`.
+
+---
+
+## 7. ML placeholder (until `ml/` exists)
+
+- `backend/src/services/forecast.js` exposes `getForecast(commodityId, mandiId)`.
+  - If `ML_ENABLED=true`, call `${ML_SERVICE_URL}/forecast`.
+  - Otherwise compute a **baseline**: linear trend over the last 14 days + a ± band from recent
+    volatility. Save it to `priceforecasts` with `modelVersion: "baseline-v0"`.
+- `backend/src/services/bestMandi.js` implements the best-mandi rule in Node with OSRM + Haversine
+  fallback. Later it can call `${ML_SERVICE_URL}/best-mandi` when `ML_ENABLED=true`.
+- Keep the response shapes identical so the frontend never changes when the real ML arrives.
+
+---
+
+## 8. Backend structure
+
+```
+backend/
+├── package.json
+├── .env.example
+├── src/
+│   ├── server.js            # starts app + cron
+│   ├── app.js               # express app, middleware, routes (exported for tests)
+│   ├── config/env.js        # reads + validates env
+│   ├── db.js
+│   ├── models/              # 9 Mongoose models
+│   ├── routes/              # auth, prices, listings, orders, notifications, alerts, admin
+│   ├── controllers/
+│   ├── middleware/          # auth (JWT), requireRole, validate, rateLimit, errorHandler
+│   ├── services/            # sms, otp, agmarknet, forecast, bestMandi, osrm, codes, notify
+│   ├── jobs/priceSync.js    # node-cron 06:00 IST
+│   └── utils/
+├── scripts/seed.js          # loads the same sample data as frontend/src/lib/data.js
+└── tests/                   # Jest + Supertest + mongodb-memory-server
+```
+
+---
+
+## 9. Environment variables (`backend/.env`, never commit)
+
+```
+PORT=4000
+NODE_ENV=development
+MONGODB_URI=mongodb+srv://...
+JWT_SECRET=change-me
+CORS_ORIGIN=http://localhost:5173
+DATA_GOV_API_KEY=
+OSRM_BASE_URL=https://router.project-osrm.org
+SMS_PROVIDER=mock
+SMS_GATEWAY_TOKEN=
+ML_ENABLED=false
+ML_SERVICE_URL=http://localhost:8000
+TZ=Asia/Kolkata
+```
+
+Frontend (`frontend/.env`): `VITE_API_URL=http://localhost:4000/api`, and `VITE_DEMO=false`
+(when `true`, or when the API is unreachable, the frontend falls back to `data.js` sample data).
+
+---
+
+## 10. Build order (do one phase at a time, plan first, stop after each)
+
+1. **Backend skeleton:** Express app, env validation, DB connect, error handler, health route,
+   9 Mongoose models with indexes, `scripts/seed.js` mirroring `data.js` (+ one admin with TOTP
+   secret printed to the console).
+2. **Auth:** OTP send/verify (mock SMS), register farmer/FPO/buyer, admin password + TOTP, JWT,
+   `requireRole`. Tests.
+3. **Prices:** commodities, mandis, latest, history, baseline forecast, best-mandi (OSRM +
+   fallback), node-cron sync from data.gov.in with interpolation, manual admin sync. Tests for the
+   best-mandi maths.
+4. **Marketplace:** listings (+ advisory), bids (floor check), accept (transaction), orders +
+   advance, notifications, alerts (checked after each sync). Tests for bid below floor (400), accept
+   flow, double-accept, and the cross-role 403.
+5. **Admin:** metrics, master data, users, reset-demo.
+6. **Connect frontend:** add `frontend/src/lib/api.js` (fetch wrapper with JWT from localStorage,
+   401 → go to `#login`), replace reducer actions with API calls (keep demo fallback), wire every
+   login page and app page listed in section 3. No visual changes.
+7. **Postman collection + README** with setup steps and the 2-minute demo script.
+
+After every phase: run the server, run `npm test`, show what changed, and wait.
+
+---
+
+## 11. Conventions
+
+- Validate every request body and query. Numbers come in as strings from query params, so parse them.
+- Never log OTPs, passwords or tokens outside development.
+- Money is in ₹ per quintal as integers. Format only in the frontend.
+- Dates: store UTC, compute the "day" for mandi prices in IST.
+- Keep controllers thin and put logic in `services/`.
+- Commit messages: `feat(backend): ...`, `fix(frontend): ...`.
+- If something in this file conflicts with the project report, ask before changing it.
+
+## 12. Commands
+
+```
+# backend
+cd backend && npm install
+npm run dev        # nodemon src/server.js
+npm run seed       # load sample data
+npm test           # jest
+
+# frontend
+cd frontend && npm install
+npm run dev        # http://localhost:5173
+npm run build
+```
