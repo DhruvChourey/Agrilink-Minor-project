@@ -8,7 +8,7 @@ import { ArrowRight, ArrowUpRight, Database, LineChart, MapPin, Gavel, Check, Mi
 import FieldScene from '../three/FieldScene.jsx'
 import { SiteNav, SiteFooter, useLenis } from '../components/Site.jsx'
 import { Delta, Spark } from '../components/ui.jsx'
-import { COMMODITIES, MANDIS, HISTORY, FORECAST, latest, change, forecastChange, rankMandis, MODEL_LABEL } from '../lib/data.js'
+import { COMMODITIES, MANDIS, HISTORY, FORECAST, latest, change, forecastChange, rankMandis, MODEL_LABEL, FORECAST_NOTE } from '../lib/data.js'
 import { useModelInfo } from '../lib/useModel.js'
 import { inr } from '../lib/format.js'
 import { Aurora } from '../components/chrome.jsx'
@@ -161,7 +161,9 @@ function Hero({ heroRef, intro }) {
         <div className="mt-4 grid grid-cols-2 gap-3 text-[13px]">
           <div className="rounded-xl bg-white/[0.06] p-3">
             <div className="text-white/55">7-day outlook</div>
-            <div className="mt-1 num text-haldi font-medium">+{forecastChange('onion', 'indore').toFixed(1)}%</div>
+            {forecastChange('onion', 'indore') == null
+              ? <div className="mt-1 text-[11px] leading-snug text-white/70">{FORECAST_NOTE}</div>
+              : <div className="mt-1 num text-haldi font-medium">{forecastChange('onion', 'indore') >= 0 ? '+' : ''}{forecastChange('onion', 'indore').toFixed(1)}%</div>}
           </div>
           <div className="rounded-xl bg-white/[0.06] p-3">
             <div className="text-white/55">Best net, 20 qtl</div>
@@ -307,15 +309,18 @@ function VForecast() {
   const band = [...f.map((d, i) => `${i ? 'L' : 'M'}${x(h.length + i)} ${y(d.hi)}`), ...f.slice().reverse().map((d, i) => `L${x(n - 1 - i)} ${y(d.lo)}`)].join(' ') + 'Z'
   return (
     <div>
-      <div className="flex justify-between text-[13px] mb-2"><span className="text-ink-3">Onion · Indore</span><span className="text-up num">+{forecastChange('onion', 'indore').toFixed(1)}% in 7 days</span></div>
+      <div className="flex justify-between text-[13px] mb-2"><span className="text-ink-3">Onion · Indore</span>{f.length > 0 && <span className="text-up num">{forecastChange('onion', 'indore') >= 0 ? '+' : ''}{forecastChange('onion', 'indore').toFixed(1)}% in 7 days</span>}</div>
+      {!f.length && <div className="mb-2 text-[12px] text-ink-3">{FORECAST_NOTE}</div>}
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto">
         <line x1={x(h.length - 1)} x2={x(h.length - 1)} y1="0" y2={H} stroke="rgb(var(--line))" strokeDasharray="3 4" />
-        <path d={band} fill="rgb(var(--accent))" opacity=".18" />
+        {f.length > 0 && <path d={band} fill="rgb(var(--accent))" opacity=".18" />}
         <path d={hp} fill="none" stroke="rgb(var(--chart-ink))" strokeWidth="2" />
-        <path d={fp} fill="none" stroke="rgb(var(--accent-600))" strokeWidth="2.2" strokeDasharray="5 4" />
-        <text x={x(h.length - 1) + 6} y="14" fontSize="11" fill="rgb(var(--ink-3))">forecast</text>
+        {f.length > 0 && <>
+          <path d={fp} fill="none" stroke="rgb(var(--accent-600))" strokeWidth="2.2" strokeDasharray="5 4" />
+          <text x={x(h.length - 1) + 6} y="14" fontSize="11" fill="rgb(var(--ink-3))">forecast</text>
+        </>}
       </svg>
-      <div className="mt-2 text-[12px] text-ink-3">{MODEL_LABEL}{model?.mape != null && ` · MAPE ${model.mape}% vs naive ${model.naiveMape}% on mostly sample prices`}</div>
+      <div className="mt-2 text-[12px] text-ink-3">{MODEL_LABEL}{model?.mape != null && ` · MAPE ${model.mape}% vs naive ${model.naiveMape}% on real prices`}</div>
     </div>
   )
 }
@@ -411,7 +416,7 @@ function Numbers() {
     { v: 5, l: 'pilot crops', s: 'onion, tomato, potato, wheat, soybean' },
     { v: 8, l: 'mandis in Madhya Pradesh', s: 'Malwa and Bhopal belts' },
     // Read from the API, so it is not animated like the fixed counts
-    { live: model?.mape != null ? model.mape : '—', l: '% forecast MAPE · baseline-v0', s: model?.mape != null ? `placeholder, on mostly sample prices (naive ${model.naiveMape}%). XGBoost + LSTM ensemble planned` : MODEL_LABEL },
+    { live: model?.mape != null ? model.mape : '—', l: '% forecast MAPE · baseline-v0', s: model?.mape != null ? `placeholder, on real prices (naive ${model.naiveMape}%). XGBoost + LSTM ensemble planned` : MODEL_LABEL },
     { v: 7, l: 'day price horizon', s: 'refreshed every morning' },
   ]
   return (
@@ -425,7 +430,7 @@ function Numbers() {
           </div>
         ))}
       </div>
-      <p className="wrap pb-6 text-[12px] text-ink-3">The forecast figure is measured by the server on the stored prices, which are mostly sample data rather than real market history.</p>
+      <p className="wrap pb-6 text-[12px] text-ink-3">The forecast figure is measured by the server on real market prices only.</p>
     </section>
   )
 }

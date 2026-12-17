@@ -2,46 +2,34 @@
 import { env } from '../config/env.js'
 import { MandiPrice, PriceForecast } from '../models/index.js'
 import { ApiError } from '../utils/ApiError.js'
-import { addDays } from '../utils/dates.js'
+import { ADVICE_NOTE, MAX_BRIDGED_DAYS, adviceAllowed, baselineForecast, measureBaseline } from './baseline.js'
 
-const HORIZON = 7
-const TREND_DAYS = 14
-const AVERAGE_DAYS = 7
+export { baselineForecast } from './baseline.js'
+
 const HOLD_ABOVE_PCT = 3 // same threshold as the dashboard
 
-const mean = (values) => values.reduce((a, b) => a + b, 0) / values.length
+export const MIN_LIVE_DAYS = 7
+export const FORECAST_WAIT = 'Forecast available after 7 days of live data'
+const DAY = 24 * 60 * 60 * 1000
 
-// Least-squares slope per step
-function slope(values) {
-  const mx = (values.length - 1) / 2
-  const my = mean(values)
-  let top = 0
-  let bottom = 0
-  values.forEach((y, x) => {
-    top += (x - mx) * (y - my)
-    bottom += (x - mx) ** 2
-  })
-  return bottom ? top / bottom : 0
-}
-
-// baseline-v0: 7 day moving average, carried along the 14 day trend, with a band from daily volatility.
-// series: [{ date, modalPrice }], oldest first
-export function baselineForecast(series) {
-  const values = series.slice(-TREND_DAYS).map((p) => p.modalPrice)
-  const tail = values.slice(-AVERAGE_DAYS)
-  const level = mean(tail)
-  const lag = (tail.length - 1) / 2 // the average describes the middle of its window
-  const perDay = slope(values)
-  const changes = values.slice(1).map((v, i) => v - values[i])
-  const volatility = changes.length ? Math.sqrt(mean(changes.map((c) => (c - mean(changes)) ** 2))) : 0
-  const last = series[series.length - 1].date
-
-  return Array.from({ length: HORIZON }, (_, i) => {
-    const step = i + 1
-    const modal = Math.max(1, Math.round(level + perDay * (lag + step)))
-    const band = Math.max(1.28 * volatility * Math.sqrt(step), modal * 0.01)
-    return { date: addDays(last, step), modal, lo: Math.max(1, Math.round(modal - band)), hi: Math.round(modal + band) }
-  })
+// How many days the newest unbroken run of real prices covers. The `source` field marks each row:
+// "agmarknet" is real, "seed" is sample, "interpolated" counts only as a short bridge between real rows.
+// series: [{ date, source }], oldest first
+export function liveDays(series) {
+  let days = 0
+  let bridged = 0
+  let later = null
+  for (let i = series.length - 1; i >= 0; i--) {
+    const { date, source } = series[i]
+    if (later && later - date !== DAY) break
+    later = date
+    if (source === 'agmarknet') {
+      days += bridged + 1
+      bridged = 0
+    } else if (source === 'interpolated' && days && bridged < MAX_BRIDGED_DAYS) bridged++
+    else break
+  }
+  return days
 }
 
 async function fromMlService(commodityId, mandiId, series) {
@@ -61,34 +49,59 @@ async function fromMlService(commodityId, mandiId, series) {
   }
 }
 
-export async function getForecast(commodityId, mandiId) {
+// baseline: the measured { mape, naiveMape }, passed in by callers that ask for many series
+export async function getForecast(commodityId, mandiId, baseline) {
   const series = await MandiPrice.find({ commodityId, mandiId })
     .sort({ date: -1 })
     .limit(60)
-    .select('-_id date modalPrice')
+    .select('-_id date modalPrice source')
     .lean()
   series.reverse()
-  if (series.length < 2) throw new ApiError(404, 'NO_PRICE_DATA', 'Not enough prices to forecast')
+  if (!series.length) throw new ApiError(404, 'NO_PRICE_DATA', 'No prices to forecast from')
 
   const base = series[series.length - 1]
+  const real = liveDays(series)
+  if (real < MIN_LIVE_DAYS) {
+    // No numbers and no hold/sell advice from sample prices
+    return {
+      available: false,
+      note: FORECAST_WAIT,
+      liveDays: real,
+      modelVersion: 'baseline-v0',
+      generatedAt: null,
+      base: { date: base.date, modal: base.modalPrice },
+      days: [],
+      changePct: null,
+      trend: null,
+      advice: false,
+    }
+  }
+  // Only the real run: older sample prices would distort the trend
+  const live = series.slice(-real)
   const key = { mandiId, commodityId, forecastDate: base.date }
   // Reused until the next sync deletes it
   let saved = await PriceForecast.findOne(key).lean()
   if (!saved) {
-    const made = (env.ML_ENABLED && (await fromMlService(commodityId, mandiId, series))) || {
-      days: baselineForecast(series),
+    const made = (env.ML_ENABLED && (await fromMlService(commodityId, mandiId, live))) || {
+      days: baselineForecast(live),
       modelVersion: 'baseline-v0',
     }
     saved = await PriceForecast.findOneAndUpdate(key, { ...made, generatedAt: new Date() }, { upsert: true, returnDocument: 'after' }).lean()
   }
 
   const changePct = Math.round(((saved.days.at(-1).modal - base.modalPrice) / base.modalPrice) * 10000) / 100
+  // An ML forecast is judged on the figures the ML service sends with it
+  const advice = adviceAllowed(saved.modelVersion === 'baseline-v0' ? (baseline ?? (await measureBaseline())) : saved.metrics)
   return {
+    available: true,
+    liveDays: real,
     modelVersion: saved.modelVersion,
     generatedAt: saved.generatedAt,
     base: { date: base.date, modal: base.modalPrice },
     days: saved.days,
     changePct,
-    trend: changePct > HOLD_ABOVE_PCT ? 'hold' : 'sell',
+    advice,
+    ...(!advice && { adviceNote: ADVICE_NOTE }),
+    trend: advice ? (changePct > HOLD_ABOVE_PCT ? 'hold' : 'sell') : null,
   }
 }

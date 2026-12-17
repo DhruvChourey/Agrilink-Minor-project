@@ -3,7 +3,7 @@ const HI = {
   'My listings': 'मेरी लिस्टिंग', Marketplace: 'बाज़ार', Orders: 'ऑर्डर', Alerts: 'अलर्ट', Admin: 'एडमिन',
   Farmer: 'किसान', Buyer: 'खरीदार', 'Sell': 'बेचें', 'Prices': 'भाव', 'Trade': 'व्यापार', Account: 'खाता',
   'Good morning': 'सुप्रभात', "Today's modal price": 'आज का मॉडल भाव', '7-day forecast': '7 दिन का पूर्वानुमान',
-  'Hold for 3–4 days': '3–4 दिन रुकें', 'Sell today': 'आज बेचें', 'Recommended mandi': 'सुझाई गई मंडी',
+  'Hold for 3–4 days': '3–4 दिन रुकें', 'Sell today': 'आज बेचें', 'Forecast available after 7 days of live data': '7 दिन का लाइव डेटा होने पर पूर्वानुमान मिलेगा', 'No sell or hold advice yet: the forecast does not beat "price stays the same"': 'बेचने या रोकने की सलाह अभी बंद है: पूर्वानुमान "भाव वही रहेगा" से बेहतर नहीं है', 'Recommended mandi': 'सुझाई गई मंडी',
   'Net after transport': 'परिवहन के बाद शुद्ध', 'Open bids': 'खुली बोलियाँ', 'Active listings': 'सक्रिय लिस्टिंग',
   'SMS price alerts': 'SMS भाव अलर्ट', 'per quintal': 'प्रति क्विंटल', 'View all': 'सभी देखें', 'Create listing': 'लिस्टिंग बनाएं',
   'Recent activity': 'हाल की गतिविधि', Crop: 'फसल', Quantity: 'मात्रा', Grade: 'ग्रेड', 'Floor price': 'न्यूनतम भाव',

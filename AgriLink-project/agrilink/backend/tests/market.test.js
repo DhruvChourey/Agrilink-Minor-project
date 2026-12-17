@@ -187,7 +187,7 @@ describe('price snapshot', () => {
     expect(res.body.mandis.map((m) => m.slug)).toEqual(['indore'])
     expect(res.body.series).toHaveLength(1)
     expect(res.body.series[0].history).toHaveLength(3)
-    expect(res.body.series[0].forecast).toHaveLength(7)
+    expect(res.body.series[0].forecast).toEqual([]) // no live prices yet
     expect((await request(app).get('/api/prices/snapshot')).status).toBe(401)
   })
 })

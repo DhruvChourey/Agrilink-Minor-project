@@ -121,7 +121,7 @@ export function SiteFooter() {
       <div className="border-t border-white/10">
         <div className="wrap py-6 flex flex-wrap gap-3 justify-between text-[13px] text-white/45">
           <span>Acropolis Institute of Technology & Research, Indore</span>
-          <span>Prototype · forecasts are a placeholder and price history is mostly sample data</span>
+          <span>Prototype · forecasts are a placeholder and some price history is sample data</span>
         </div>
       </div>
     </footer>

@@ -94,7 +94,7 @@ export default function FarmerLogin() {
           <p className="hi text-haldi text-[15px] mb-3">किसानों के लिए</p>
           <h2 className="text-[44px] font-semibold tracking-[-0.04em] leading-[1.02] max-w-[14ch]">Know your price before you load the trolley.</h2>
           <ul className="mt-6 space-y-2.5 text-white/75 text-[15px]">
-            {['Today\'s rate in 8 mandis near you', '7-day forecast: hold or sell', 'Bids from buyers, with SMS updates'].map((x) => <li key={x} className="flex gap-2.5"><Check size={17} className="text-haldi mt-0.5" />{x}</li>)}
+            {['Today\'s rate in 8 mandis near you', '7-day price forecast', 'Bids from buyers, with SMS updates'].map((x) => <li key={x} className="flex gap-2.5"><Check size={17} className="text-haldi mt-0.5" />{x}</li>)}
           </ul>
           <div className="mt-8 inline-flex items-center gap-3 rounded-2xl bg-white/[0.07] backdrop-blur border border-white/10 px-4 py-3">
             <MessageSquare size={18} className="text-haldi" />

@@ -28,7 +28,7 @@ function AdminAside() {
     ['06:00:00', 'cron · agmarknet sync started'],
     ['06:00:02', `${MANDIS.length * COMMODITIES.length} mandi–crop pairs fetched`],
     ['06:00:02', 'missing days filled by interpolation'],
-    ['06:00:04', `forecast baseline-v0 (placeholder)${model?.mape != null ? ` · MAPE ${model.mape}% on mostly sample prices` : ''}`],
+    ['06:00:04', `forecast baseline-v0 (placeholder)${model?.mape != null ? ` · MAPE ${model.mape}% on real prices` : ''}`],
     ['06:00:05', 'price alerts checked'],
   ]
   return (

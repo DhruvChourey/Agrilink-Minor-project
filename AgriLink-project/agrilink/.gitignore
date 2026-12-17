@@ -13,5 +13,6 @@ coverage/
 *.log
 .DS_Store
 
-# Local database backups
+# Local database backups and fetched price history
 backups/
+backend/data/

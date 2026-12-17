@@ -46,6 +46,8 @@ export function dayLabel(offset) {
 export const HISTORY = {}
 // priceforecasts: next 7 days of modal price
 export const FORECAST = {}
+// Set by the server: may this forecast be used for sell/hold advice and ranking? Never for sample data
+const ADVICE = {}
 
 COMMODITIES.forEach((c, ci) => {
   const r = rng(91 + ci * 17)
@@ -89,13 +91,15 @@ const place = (order, id) => (order.includes(id) ? order.indexOf(id) : order.len
 // Swaps the sample market data for the server's, in the same shapes, so no screen has to change
 export function hydrate({ commodities, mandis, series }, km = {}) {
   if (!commodities.length || !mandis.length) return
-  for (const table of [HISTORY, FORECAST]) for (const key of Object.keys(table)) delete table[key]
+  for (const table of [HISTORY, FORECAST, ADVICE]) for (const key of Object.keys(table)) delete table[key]
   for (const c of commodities) {
     HISTORY[c.slug] = {}
     FORECAST[c.slug] = {}
+    ADVICE[c.slug] = {}
   }
   for (const s of series) {
     HISTORY[s.commodity][s.mandi] = s.history.map((d) => ({ date: d.date, min: d.minPrice, max: d.maxPrice, modal: d.modalPrice, arrivals: d.arrivals ?? 0, source: d.source }))
+    ADVICE[s.commodity][s.mandi] = s.advice === true
     FORECAST[s.commodity][s.mandi] = s.forecast.map((d) => ({ date: d.date, modal: d.modal, lo: d.lo, hi: d.hi }))
   }
   MANDIS.splice(0, MANDIS.length, ...mandis
@@ -122,7 +126,13 @@ export const change = (c, m) => {
   const a = latest(c, m).modal, b = prev(c, m).modal
   return ((a - b) / b) * 100
 }
+// Empty for a series that doesn't have 7 days of live prices yet
+export const FORECAST_NOTE = 'Forecast available after 7 days of live data'
+export const hasForecast = (c, m) => FORECAST[c]?.[m]?.length > 0
+export const ADVICE_NOTE = 'No sell or hold advice yet: the forecast does not beat "price stays the same"'
+export const hasAdvice = (c, m) => ADVICE[c]?.[m] === true && hasForecast(c, m)
 export const forecastChange = (c, m) => {
+  if (!hasForecast(c, m)) return null
   const a = latest(c, m).modal, f = FORECAST[c][m][6].modal
   return ((f - a) / a) * 100
 }
@@ -131,7 +141,7 @@ export const forecastChange = (c, m) => {
 // net per qtl = expected modal − (road km × transport rate ÷ quantity) − market fees
 export function rankMandis(cid, qty = 20, rate = 28, useForecast = false) {
   return MANDIS.map((m) => {
-    const gross = useForecast ? FORECAST[cid][m.id][2].modal : latest(cid, m.id).modal
+    const gross = useForecast && hasAdvice(cid, m.id) ? FORECAST[cid][m.id][2].modal : latest(cid, m.id).modal
     const transport = (m.km * rate) / Math.max(qty, 1)
     const fees = gross * m.fee
     const net = gross - transport - fees
@@ -168,7 +178,7 @@ export const SEED = {
   notifications: [
     { id: 'N1', kind: 'bid', text: 'New bid ₹1,900/qtl on LST-1042 (Onion) from Shree Ganesh Traders', at: '09:42', ch: 'SMS' },
     { id: 'N2', kind: 'price', text: 'Onion at Indore crossed your alert of ₹1,840/qtl', at: '06:05', ch: 'SMS' },
-    { id: 'N3', kind: 'forecast', text: 'Onion forecast: +6% over 7 days. Holding 3–4 days may pay more.', at: '06:04', ch: 'App' },
+    { id: 'N3', kind: 'forecast', text: 'Onion forecast: +6% over 7 days.', at: '06:04', ch: 'App' },
     { id: 'N4', kind: 'order', text: 'ORD-509 dispatched to Ruchi Oils, Indore', at: 'Mon', ch: 'SMS' },
   ],
   alerts: [

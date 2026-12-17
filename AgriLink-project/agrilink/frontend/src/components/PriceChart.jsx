@@ -20,16 +20,17 @@ export function PriceChart({ cid, mid, days = 30, compare = [], height = 300, sh
   const ink = cv('chart-ink'), grid = cv('chart-grid'), muted = cv('ink-3'), acc = cv('accent-600')
   const tooltip = { ...tooltipBase, backgroundColor: cv('brand-900') }
   const hist = HISTORY[cid][mid].slice(-days)
-  const fc = FORECAST[cid][mid]
-  const labels = [...hist.map((d, i) => (d.date ? shortDate(d.date) : dayLabel(i - hist.length + 1))), ...(showForecast ? fc.map((d, i) => (d.date ? shortDate(d.date) : dayLabel(i + 1))) : [])]
+  const fc = FORECAST[cid][mid] ?? []
+  const ahead = showForecast && fc.length > 0
+  const labels = [...hist.map((d, i) => (d.date ? shortDate(d.date) : dayLabel(i - hist.length + 1))), ...(ahead ? fc.map((d, i) => (d.date ? shortDate(d.date) : dayLabel(i + 1))) : [])]
   const pad = (arr, before, after) => [...Array(before).fill(null), ...arr, ...Array(after).fill(null)]
   const n = hist.length
-  const f = showForecast ? fc.length : 0
+  const f = ahead ? fc.length : 0
   const datasets = [
     { label: 'Modal', data: pad(hist.map((d) => d.modal), 0, f), borderColor: ink, borderWidth: 2, pointRadius: 0, tension: 0.3, fill: { target: 'origin', above: cv('chart-ink', 0.06) } },
     ...compare.map((m, i) => ({ label: m, data: pad(HISTORY[cid][m].slice(-days).map((d) => d.modal), 0, f), borderColor: ['#B5532F', '#5E7F3A', '#A7843B'][i % 3], borderWidth: 1.5, pointRadius: 0, tension: 0.3, borderDash: [] })),
   ]
-  if (showForecast) {
+  if (ahead) {
     datasets.push(
       { label: 'Upper', data: pad([hist.at(-1).modal, ...fc.map((d) => d.hi)], n - 1, 0), borderWidth: 0, pointRadius: 0, tension: 0.3, fill: '+1', backgroundColor: cv('accent', 0.2) },
       { label: 'Lower', data: pad([hist.at(-1).modal, ...fc.map((d) => d.lo)], n - 1, 0), borderWidth: 0, pointRadius: 0, tension: 0.3, fill: false },

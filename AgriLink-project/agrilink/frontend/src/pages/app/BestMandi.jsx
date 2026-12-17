@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Route, Info } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
-import { COMMODITIES, MANDIS, rankMandis, commodity } from '../../lib/data.js'
+import { COMMODITIES, MANDIS, rankMandis, commodity, hasForecast, hasAdvice, FORECAST_NOTE, ADVICE_NOTE } from '../../lib/data.js'
 import { inr, cx } from '../../lib/format.js'
 import { api } from '../../lib/api.js'
 import { originOf } from '../../lib/live.js'
@@ -20,7 +20,10 @@ export default function BestMandi() {
   const [cid, setCid] = useState('onion')
   const [qty, setQty] = useState(20)
   const [veh, setVeh] = useState('ace')
-  const [when, setWhen] = useState('today')
+  const [picked, setWhen] = useState('today')
+  // Ranking on the forecast is offered only when it is accurate enough
+  const canRankAhead = MANDIS.some((m) => hasAdvice(cid, m.id))
+  const when = canRankAhead ? picked : 'today'
   const rate = VEHICLES.find((v) => v.id === veh).rate
   // Live: the server ranks, using road distance from OSRM
   const [server, setServer] = useState(null)
@@ -43,6 +46,9 @@ export default function BestMandi() {
   const FARM = (state.live && server?.from) || SAMPLE_FARM
   const maxG = Math.max(...r.map((x) => x.gross))
   const best = r[0]
+  // "In 3 days" ranks these on today's price
+  const waiting = when === 'later' ? MANDIS.filter((m) => !hasForecast(cid, m.id)) : []
+  const anyForecast = MANDIS.some((m) => hasForecast(cid, m.id))
   const highestGross = [...r].sort((a, b) => b.gross - a.gross)[0]
 
   // simple equirectangular projection for the map
@@ -75,9 +81,21 @@ export default function BestMandi() {
           <select className="select" value={veh} onChange={(e) => setVeh(e.target.value)}>{VEHICLES.map((v) => <option key={v.id} value={v.id}>{v.label} · ₹{v.rate}/km</option>)}</select>
         </label>
         <div><span className="label block mb-1">Price basis</span>
-          <Segmented value={when} onChange={setWhen} options={[{ value: 'today', label: 'Sell today' }, { value: 'later', label: 'In 3 days' }]} />
+          <Segmented value={when} onChange={setWhen} options={canRankAhead ? [{ value: 'today', label: 'Sell today' }, { value: 'later', label: 'In 3 days' }] : [{ value: 'today', label: "Today's price" }]} />
         </div>
       </div>
+
+      {!canRankAhead && (
+        <p className="mb-4 text-[13px] text-ink-2 flex items-start gap-1.5"><Info size={14} className="mt-0.5 shrink-0" />
+          <span>{t(anyForecast ? ADVICE_NOTE : FORECAST_NOTE)}. Mandis are ranked on today's modal prices.</span>
+        </p>
+      )}
+
+      {waiting.length > 0 && (
+        <p className="mb-4 text-[13px] text-ink-2 flex items-start gap-1.5"><Info size={14} className="mt-0.5 shrink-0" />
+          <span>{t(FORECAST_NOTE)}. {waiting.length === MANDIS.length ? "Showing today's modal prices." : `Today's modal price is used for ${waiting.map((m) => (hi ? m.hi : m.en)).join(', ')}.`}</span>
+        </p>
+      )}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <section className="card p-5 md:p-6" data-anim>

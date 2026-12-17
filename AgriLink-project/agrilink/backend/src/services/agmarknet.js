@@ -1,6 +1,10 @@
 // Daily mandi prices from data.gov.in (Agmarknet)
 const RESOURCE = 'https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070'
 
+// A second data.gov.in resource that holds past days. The one above only has the current day
+const HISTORY = 'https://api.data.gov.in/resource/35985678-0d79-46b4-9ed6-6f13308a1d24'
+const PAGE = 10000 // Madhya Pradesh has about 2,000 rows a day
+
 // Agmarknet's spelling of our crops (checked against the live feed, 17 Dec 2026)
 export const AGMARKNET_NAMES = { onion: 'Onion', tomato: 'Tomato', potato: 'Potato', wheat: 'Wheat', soybean: 'Soyabean' }
 
@@ -18,6 +22,30 @@ export async function fetchRecords(apiKey, commodityName) {
   const records = (await res.json()).records ?? []
   // The API's commodity filter is a text match: "Potato" also returns "Sweet Potato"
   return records.filter((r) => tidy(r).commodity?.toLowerCase() === commodityName.toLowerCase())
+}
+
+// Every Madhya Pradesh row for one day (date: midnight UTC). Empty when the day isn't published
+export async function fetchDay(apiKey, date) {
+  const [y, m, d] = date.toISOString().slice(0, 10).split('-')
+  const records = []
+  for (let offset = 0; ; offset += PAGE) {
+    const params = new URLSearchParams({
+      'api-key': apiKey,
+      format: 'json',
+      limit: String(PAGE),
+      offset: String(offset),
+      'filters[State]': 'Madhya Pradesh',
+      'filters[Arrival_Date]': `${d}/${m}/${y}`,
+    })
+    const res = await fetch(`${HISTORY}?${params}`, { signal: AbortSignal.timeout(90000) })
+    if (!res.ok) throw new Error(`data.gov.in answered ${res.status}`)
+    const body = await res.json()
+    if (!Array.isArray(body.records)) throw new Error('data.gov.in sent no records list')
+    records.push(...body.records.map(tidy))
+    if (!body.records.length || records.length >= Number(body.total)) break
+  }
+  // The filters are text matches, so check them again
+  return records.filter((r) => r.state === 'Madhya Pradesh' && r.arrival_date === `${d}/${m}/${y}`)
 }
 
 // "Indore(F&V) APMC" -> "indore"

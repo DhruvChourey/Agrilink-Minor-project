@@ -42,7 +42,7 @@ export async function advisory(user, { commodity, grade, quantity }) {
   const mandi = await getMandi(REFERENCE_MANDI)
   const latest = await latestPrice(crop._id, mandi._id)
   if (!latest) throw new ApiError(404, 'NO_PRICE_DATA', 'No price for this crop yet')
-  const { changePct, trend } = await getForecast(crop._id, mandi._id)
+  const { changePct, trend, note, advice, adviceNote } = await getForecast(crop._id, mandi._id)
   const base = latest.modalPrice * GRADE_FACTOR[grade]
   const from = await originFor(user)
   return {
@@ -50,7 +50,9 @@ export async function advisory(user, { commodity, grade, quantity }) {
     modal: latest.modalPrice,
     changePct,
     trend,
-    suggestedFloor: { min: round10(base * 0.97), max: round10(base * (1 + Math.max(changePct, 0) / 200 + 0.01)) },
+    advice,
+    forecastNote: note ?? adviceNote ?? null,
+    suggestedFloor: { min: round10(base * 0.97), max: round10(base * (1 + Math.max(advice ? changePct : 0, 0) / 200 + 0.01)) },
     bestMandi: from ? (await rankMandis({ commodity, quantity, from }))[0] : null,
   }
 }

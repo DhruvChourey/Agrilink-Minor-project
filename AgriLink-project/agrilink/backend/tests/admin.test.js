@@ -99,7 +99,7 @@ test('a mandi can be added and paused', async () => {
 })
 
 test('the MAPE replay scores a flat price as exact', () => {
-  const flat = Array.from({ length: 30 }, (_, i) => ({ date: new Date(Date.UTC(2026, 0, i + 1)), modalPrice: 1000 }))
+  const flat = Array.from({ length: 30 }, (_, i) => ({ date: new Date(Date.UTC(2026, 0, i + 1)), modalPrice: 1000, source: 'agmarknet' }))
   const { model, naive } = backtest(flat)
   expect(model.length).toBeGreaterThan(0)
   expect(Math.max(...model, ...naive)).toBe(0)

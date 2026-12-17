@@ -17,7 +17,7 @@ const priceForecastSchema = new Schema({
   generatedAt: { type: Date, default: Date.now },
   days: [daySchema],
   modelVersion: { type: String, required: true },
-  metrics: { mae: Number, rmse: Number, mape: Number },
+  metrics: { mae: Number, rmse: Number, mape: Number, naiveMape: Number },
 })
 
 priceForecastSchema.index({ mandiId: 1, commodityId: 1, forecastDate: -1 })

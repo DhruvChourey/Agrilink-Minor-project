@@ -2,10 +2,12 @@
 import { MandiPrice } from '../models/index.js'
 import { listCommodities, activeMandis, shownRow } from './prices.js'
 import { getForecast } from './forecast.js'
+import { measureBaseline } from './baseline.js'
 
 export async function snapshot(days) {
   const [commodities, mandis] = await Promise.all([listCommodities(), activeMandis()])
   const pairs = commodities.flatMap((commodity) => mandis.map((mandi) => ({ commodity, mandi })))
+  const measured = await measureBaseline()
   const rows = await Promise.all(
     pairs.map(async ({ commodity, mandi }) => {
       const history = await MandiPrice.find({ commodityId: commodity._id, mandiId: mandi._id })
@@ -14,8 +16,8 @@ export async function snapshot(days) {
         .select('-_id date minPrice maxPrice modalPrice arrivals filled source')
         .lean()
       if (history.length < 2) return null
-      const { days: forecast } = await getForecast(commodity._id, mandi._id)
-      return { commodity: commodity.slug, mandi: mandi.slug, history: history.reverse().map(shownRow), forecast }
+      const { days: forecast, advice } = await getForecast(commodity._id, mandi._id, measured)
+      return { commodity: commodity.slug, mandi: mandi.slug, history: history.reverse().map(shownRow), forecast, advice }
     }),
   )
   const series = rows.filter(Boolean)

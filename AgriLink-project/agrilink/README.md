@@ -9,7 +9,7 @@ AgriLink helps farmers and FPOs in Madhya Pradesh see mandi prices, a 7-day pric
 mandi that pays most after transport. Buyers bid directly on farmers' produce lots. An accepted bid
 becomes an order that both sides can follow. The pilot covers 5 crops and 8 mandis.
 
-> Price history is mostly **sample data** and the forecast is a **placeholder**. Read
+> A fresh seed is **sample data** and the forecast is a **placeholder**. Read
 > [Known limitations](#known-limitations) before quoting any number.
 
 ## Tech stack
@@ -171,16 +171,21 @@ They write test records to your database. The reset request does nothing until y
 
 - **The forecast is a placeholder, `baseline-v0`:** a moving average carried along the recent trend.
   It is not XGBoost or LSTM.
-- Its error (MAPE) is measured by the server on the stored **sample** prices, so it says nothing
-  about accuracy on real markets. On some seeded crops it does worse than assuming the price stays
-  the same.
-- **The ML service is planned.** There is no `ml/` folder yet.
-- **Price history is mostly sample data.** With `DATA_GOV_API_KEY` set, the sync adds real prices from
-  data.gov.in. That feed only holds the current day, so real history builds up one day at a time and
-  the sample days before it stay.
+- Its error (MAPE) is measured by the server 7 days ahead on **real prices only**. So far it does
+  worse than assuming the price stays the same.
+- **So sell/hold advice is off**, and so is ranking mandis on the forecast. Both switch on by
+  themselves once the model beats "price stays the same" by more than `ADVICE_MIN_GAIN` points
+  (`backend/.env`, default 0). The forecast figures are still shown.
+- **The ML service is planned.** There is no `ml/` folder yet. `npm run export-history` (in
+  `backend/`) saves 2 years of Madhya Pradesh prices to `backend/data/` for it.
+- **The seed is sample data.** With `DATA_GOV_API_KEY` set, the daily sync adds real prices, and
+  `npm run backfill` (in `backend/`) loads the last 90 days. Days with no market report are
+  interpolated when at most 2 are missing; longer gaps keep their sample price.
+  `npm run seed` replaces real prices with sample ones again, so run the backfill after it.
 - A mandi that reports no price for a crop keeps its last stored price.
-- While sample and real prices are mixed, the jump between them distorts the 7-day forecast, the
-  day-on-day change and the hold/sell advice.
+- **No forecast** for a mandi and crop until it has 7 consecutive days of real
+  prices. So a freshly seeded database shows none.
+- While sample and real prices are mixed, the day-on-day change compares the two.
 
 **Messages and accounts**
 

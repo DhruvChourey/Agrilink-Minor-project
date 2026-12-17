@@ -17,7 +17,7 @@ export const listCommodities = () => Commodity.find().sort({ nameEn: 1 }).select
 export const activeMandis = () => Mandi.find({ active: true }).sort({ nameEn: 1 }).select('-__v').lean()
 
 // The data.gov.in feed has no arrivals, so a row it updated may still hold the sample figure
-export const shownRow = ({ arrivals, ...row }) => (row.source === 'agmarknet' ? row : { ...row, arrivals })
+export const shownRow = ({ arrivals, ...row }) => (['agmarknet', 'interpolated'].includes(row.source) ? row : { ...row, arrivals })
 
 export const latestPrice = (commodityId, mandiId) => MandiPrice.findOne({ commodityId, mandiId }).sort({ date: -1 }).lean()
 

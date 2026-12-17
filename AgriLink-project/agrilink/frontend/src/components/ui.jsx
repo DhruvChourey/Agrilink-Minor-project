@@ -37,6 +37,7 @@ export function Ico({ icon: Icon, hue = 'green', size = 16, className = '' }) {
 }
 
 export function Delta({ v, className = '', suffix = '' }) {
+  if (v == null) return <span className={cx('num text-[13px] text-ink-3', className)}>—</span>
   const up = v >= 0
   const Icon = up ? TrendingUp : TrendingDown
   return (

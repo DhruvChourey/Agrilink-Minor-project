@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ImagePlus, X, CheckCircle2, ArrowRight, Sparkles } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
-import { COMMODITIES, latest, forecastChange, rankMandis, FORECAST } from '../../lib/data.js'
+import { COMMODITIES, latest, forecastChange, rankMandis, FORECAST, FORECAST_NOTE, ADVICE_NOTE, hasAdvice } from '../../lib/data.js'
 import { inr, cx } from '../../lib/format.js'
 import { api } from '../../lib/api.js'
 import { PageHead, Field, Delta } from '../../components/ui.jsx'
@@ -27,7 +27,7 @@ export default function NewListing() {
     const m = latest(f.cid, 'indore').modal
     const up = forecastChange(f.cid, 'indore')
     const lo = Math.round((m * g * 0.97) / 10) * 10
-    const hiP = Math.round((m * g * (1 + Math.max(up, 0) / 200 + 0.01)) / 10) * 10
+    const hiP = Math.round((m * g * (1 + Math.max(hasAdvice(f.cid, 'indore') ? up : 0, 0) / 200 + 0.01)) / 10) * 10
     return { m, up, lo, hi: hiP, best: rankMandis(f.cid, +f.qty || 1)[0] }
   }, [f.cid, f.grade, f.qty])
 
@@ -171,7 +171,10 @@ export default function NewListing() {
           <section className="rounded-2xl bg-field text-white p-6" data-anim>
             <div className="text-[13px] text-white/60">Price advisory · Indore</div>
             <div className="mt-2 flex items-baseline gap-2"><span className="num text-[30px] font-semibold">{inr(adv.m)}</span><span className="text-white/55 text-[13px]">today</span></div>
-            <div className="mt-1 text-[14px]">{t('7-day forecast')} <span className={cx('num', adv.up >= 0 ? 'text-[#7FD49B]' : 'text-[#FF9C85]')}>{adv.up >= 0 ? '+' : ''}{adv.up.toFixed(1)}%</span> → <span className="num">{inr(FORECAST[f.cid].indore[6].modal)}</span></div>
+            {adv.up == null || !FORECAST[f.cid].indore?.length ? <div className="mt-1 text-[13px] text-white/60">{t(FORECAST_NOTE)}</div> : (
+              <div className="mt-1 text-[14px]">{t('7-day forecast')} <span className={cx('num', adv.up >= 0 ? 'text-[#7FD49B]' : 'text-[#FF9C85]')}>{adv.up >= 0 ? '+' : ''}{adv.up.toFixed(1)}%</span> → <span className="num">{inr(FORECAST[f.cid].indore[6].modal)}</span></div>
+            )}
+            {FORECAST[f.cid].indore?.length > 0 && !hasAdvice(f.cid, 'indore') && <div className="mt-1 text-[12px] text-white/55">{t(ADVICE_NOTE)}</div>}
             <div className="mt-5 rounded-xl bg-white/[0.07] p-4">
               <div className="text-[13px] text-white/60">Suggested floor for Grade {f.grade}</div>
               <div className="num text-haldi text-[20px] mt-1">{inr(adv.lo)} – {inr(adv.hi)}</div>

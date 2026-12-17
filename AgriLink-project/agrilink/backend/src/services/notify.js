@@ -14,7 +14,8 @@ export async function notify(userId, { kind, text, sms = false, meta }) {
 }
 
 export const listNotifications = (userId, { channel }) =>
-  Notification.find({ userId, ...(channel && { channel }) })
+  // Nothing in the app creates "forecast" notes; the only ones are sample advice from the seed data
+  Notification.find({ userId, kind: { $ne: 'forecast' }, ...(channel && { channel }) })
     .sort({ sentAt: -1 })
     .limit(100)
     .select('-__v')

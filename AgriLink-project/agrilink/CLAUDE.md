@@ -229,6 +229,12 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
     volatility. Save it to `priceforecasts` with `modelVersion: "baseline-v0"`.
 - `backend/src/services/bestMandi.js` implements the best-mandi rule in Node with OSRM + Haversine
   fallback. Later it can call `${ML_SERVICE_URL}/best-mandi` when `ML_ENABLED=true`.
+- **No forecast** for a mandi and crop with fewer than 7 consecutive real days
+  (`mandiprices.source` = `agmarknet`; up to 2 filled days between real ones count). The screens say
+  "Forecast available after 7 days of live data".
+- **No sell/hold advice or forecast-based ranking** until the active model beats "price stays the
+  same" on real prices by more than `ADVICE_MIN_GAIN` MAPE points (default 0). Accuracy figures leave
+  out sample rows. The ML service must send `metrics.mape` and `metrics.naiveMape`.
 - Keep the response shapes identical so the frontend never changes when the real ML arrives.
 
 ---
@@ -271,6 +277,7 @@ SMS_PROVIDER=mock
 SMS_GATEWAY_TOKEN=
 ML_ENABLED=false
 ML_SERVICE_URL=http://localhost:8000
+ADVICE_MIN_GAIN=0
 TZ=Asia/Kolkata
 ```
 

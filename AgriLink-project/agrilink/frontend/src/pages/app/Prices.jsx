@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Search, Download, Cpu } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
-import { COMMODITIES, MANDIS, latest, change, forecastChange, FORECAST, HISTORY, dayLabel, shortDate, MODEL_LABEL, commodity, mandi } from '../../lib/data.js'
+import { COMMODITIES, MANDIS, latest, change, forecastChange, FORECAST, HISTORY, dayLabel, shortDate, MODEL_LABEL, FORECAST_NOTE, ADVICE_NOTE, hasAdvice, commodity, mandi } from '../../lib/data.js'
 import { useModelInfo } from '../../lib/useModel.js'
 import { inr, cx } from '../../lib/format.js'
 import { PageHead, Delta, Segmented, Spark, Badge } from '../../components/ui.jsx'
@@ -19,19 +19,20 @@ export default function Prices() {
   const [q, setQ] = useState('')
   const [sort, setSort] = useState('modal')
   const c = commodity(cid), m = mandi(mid)
-  const fc = FORECAST[cid][mid]
+  const fc = FORECAST[cid][mid] ?? []
 
   // "Live" only for mandis whose newest price really came from data.gov.in
   const liveDay = MANDIS.map((x) => latest(cid, x.id)).filter((d) => d.source === 'agmarknet').map((d) => d.date).sort().at(-1)
   const silent = MANDIS.filter((x) => latest(cid, x.id).source !== 'agmarknet' || latest(cid, x.id).date !== liveDay)
+  const sample = MANDIS.some((x) => HISTORY[cid][x.id].some((d) => d.source === 'seed'))
   const sub = liveDay
-    ? `Live data from data.gov.in (${shortDate(liveDay)}). ${silent.length ? `No report from ${silent.map((x) => x.en).join(', ')} for ${c.en}, so the last stored price is shown there. ` : ''}Older history is sample data.`
-    : 'Daily min, max and modal rates with a 7-day forecast for every mandi and crop. Sample data (live sync from data.gov.in when an API key is set).'
+    ? `Live data from data.gov.in (${shortDate(liveDay)}). ${silent.length ? `No report from ${silent.map((x) => x.en).join(', ')} for ${c.en}, so the last stored price is shown there. ` : ''}${sample ? 'Some older days are sample data.' : ''}`
+    : 'Daily min, max and modal rates for every mandi and crop. Sample data (live sync from data.gov.in when an API key is set).'
 
   const rows = useMemo(() => {
     return MANDIS.filter((x) => (x.en + x.hi + x.district).toLowerCase().includes(q.toLowerCase()))
       .map((x) => ({ ...x, d: latest(cid, x.id), ch: change(cid, x.id), f: forecastChange(cid, x.id) }))
-      .sort((a, b) => sort === 'modal' ? b.d.modal - a.d.modal : sort === 'change' ? b.ch - a.ch : sort === 'km' ? a.km - b.km : b.f - a.f)
+      .sort((a, b) => sort === 'modal' || (sort === 'forecast' && !hasAdvice(cid, a.id) && !hasAdvice(cid, b.id)) ? b.d.modal - a.d.modal : sort === 'change' ? b.ch - a.ch : sort === 'km' ? a.km - b.km : (b.f ?? -1e9) - (a.f ?? -1e9))
   }, [cid, q, sort])
 
   const toggle = (id) => setCmp((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length < 3 ? [...s, id] : s))
@@ -63,8 +64,10 @@ export default function Prices() {
             </div>
             <div className="text-right">
               <div className="label">{t('7-day forecast')}</div>
-              <div className="mt-1 num text-[22px] font-semibold">{inr(fc[6].modal)}</div>
-              <Delta v={forecastChange(cid, mid)} />
+              {fc.length ? (<>
+                <div className="mt-1 num text-[22px] font-semibold">{inr(fc[6].modal)}</div>
+                <Delta v={forecastChange(cid, mid)} />
+              </>) : <div className="mt-1 text-[13px] text-ink-3 max-w-[210px]">{t(FORECAST_NOTE)}</div>}
             </div>
           </div>
           <div className="mt-5"><PriceChart cid={cid} mid={mid} days={days} compare={cmp} height={320} /></div>
@@ -79,6 +82,8 @@ export default function Prices() {
         <div className="grid gap-5 content-start">
           <section className="card p-5" data-anim>
             <h2 className="font-semibold mb-3">Next 7 days</h2>
+            {!fc.length && <p className="text-[13px] text-ink-3">{t(FORECAST_NOTE)}</p>}
+            {fc.length > 0 && !hasAdvice(cid, mid) && <p className="text-[12px] text-ink-3 mb-2">{t(ADVICE_NOTE)}</p>}
             <ul className="divide-y divide-line">
               {fc.map((d, i) => (
                 <li key={i} className="flex items-center justify-between py-2.5 text-[14px]">
@@ -92,7 +97,7 @@ export default function Prices() {
           <section className="rounded-2xl bg-field text-white p-5" data-anim>
             <div className="flex items-center gap-2 text-[13px] text-white/60"><Cpu size={15} />Forecast model</div>
             <div className="mt-2 font-semibold">{MODEL_LABEL}</div>
-            <div className="text-[13px] text-white/55">Error measured 7 days ahead on the stored prices, mostly sample data</div>
+            <div className="text-[13px] text-white/55">Error measured 7 days ahead, on real prices only</div>
             <div className="mt-4 grid grid-cols-2 gap-2 text-[13px]">
               {[['MAPE · all crops', percent(model?.mape)], ['Naive · all crops', percent(model?.naiveMape)], [`MAPE · ${c.en}`, percent(model?.byCommodity.find((x) => x.commodity === cid)?.mape)], [`Naive · ${c.en}`, percent(model?.byCommodity.find((x) => x.commodity === cid)?.naiveMape)]].map(([k, v]) => (
                 <div key={k} className="rounded-xl bg-white/[0.07] p-2.5"><div className="text-white/55">{k}</div><div className="num mt-0.5">{v}</div></div>
@@ -108,7 +113,7 @@ export default function Prices() {
           <div className="flex gap-2 flex-wrap">
             <div className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" /><input className="input h-9 pl-9 text-[14px] w-[200px]" placeholder={t('Search') + ' mandi'} value={q} onChange={(e) => setQ(e.target.value)} /></div>
             <select className="select h-9 text-[14px] w-[170px]" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort">
-              <option value="modal">Highest modal</option><option value="change">Biggest gain today</option><option value="forecast">Best 7-day outlook</option><option value="km">Nearest first</option>
+              <option value="modal">Highest modal</option><option value="change">Biggest gain today</option>{rows.some((x) => hasAdvice(cid, x.id)) && <option value="forecast">Best 7-day outlook</option>}<option value="km">Nearest first</option>
             </select>
           </div>
         </div>
@@ -125,13 +130,13 @@ export default function Prices() {
                   <td className="text-right num font-medium">{inr(x.d.modal)}</td>
                   <td className="text-right"><Delta v={x.ch} /></td>
                   <td className="text-right"><Delta v={x.f} /></td>
-                  <td><Spark data={HISTORY[cid][x.id].slice(-30).map((d) => d.modal)} color={x.f >= 0 ? '#1E7A46' : '#C2412D'} w={88} h={26} /></td>
+                  <td><Spark data={HISTORY[cid][x.id].slice(-30).map((d) => d.modal)} color={(x.f ?? x.ch) >= 0 ? '#1E7A46' : '#C2412D'} w={88} h={26} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="px-5 md:px-6 py-4 text-[12px] text-ink-3 border-t border-line">{liveDay ? 'Prices before the live sync are sample data.' : 'Sample data shaped like the mandiprices and priceforecasts collections.'}</p>
+        <p className="px-5 md:px-6 py-4 text-[12px] text-ink-3 border-t border-line">{liveDay ? 'Days without a report are filled in or, after a longer gap, sample data.' : 'Sample data shaped like the mandiprices and priceforecasts collections.'}</p>
       </section>
     </div>
   )

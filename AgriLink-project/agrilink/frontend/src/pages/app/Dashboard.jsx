@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, PlusSquare, MessageSquare, Gavel, TrendingUp, LineChart, Truck, Package, Info, MapPin, Wallet } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
-import { COMMODITIES, HISTORY, latest, change, forecastChange, rankMandis, FORECAST, commodity, MODEL_LABEL } from '../../lib/data.js'
+import { COMMODITIES, HISTORY, latest, change, forecastChange, rankMandis, FORECAST, commodity, MODEL_LABEL, FORECAST_NOTE, ADVICE_NOTE, hasAdvice } from '../../lib/data.js'
 import { isMine } from '../../lib/live.js'
 import { inr, cx } from '../../lib/format.js'
 import { Delta, Badge, Spark, Segmented, CountUp, Ico } from '../../components/ui.jsx'
@@ -22,7 +22,8 @@ export default function Dashboard() {
   const c = commodity(cid)
   const now = latest(cid, 'indore')
   const fch = forecastChange(cid, 'indore')
-  const hold = fch > 3
+  const advised = hasAdvice(cid, 'indore')
+  const hold = advised && fch > 3
   const ranked = rankMandis(cid, 20)
   const myLots = state.listings.filter((l) => isMine(l, state.user))
   const openBids = state.bids.filter((b) => b.status === 'PENDING' && myLots.some((l) => l.id === b.lid))
@@ -42,7 +43,7 @@ export default function Dashboard() {
           <div>
             <p className="text-white/65 text-[14px]">{new Date().toLocaleDateString(hi ? 'hi-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
             <h1 className="mt-1 text-[30px] md:text-[40px] font-semibold tracking-[-0.035em] leading-[1.05]">{greet}, {state.user.name.split(' ')[0]}</h1>
-            <p className="mt-2 text-white/75 max-w-[52ch]">{hi ? c.hi : c.en} {hi ? 'का भाव' : 'is'} {hold ? (hi ? 'बढ़ने की उम्मीद है — 3–4 दिन रुकना फ़ायदेमंद हो सकता है।' : 'expected to rise this week — holding 3–4 days may pay more.') : (hi ? 'स्थिर है — आज बेचना ठीक है।' : 'steady — selling today is fine.')}</p>
+            <p className="mt-2 text-white/75 max-w-[52ch]">{fch == null ? t(FORECAST_NOTE) : !advised ? t(ADVICE_NOTE) : <>{hi ? c.hi : c.en} {hi ? 'का भाव' : 'is'} {hold ? (hi ? 'बढ़ने की उम्मीद है — 3–4 दिन रुकना फ़ायदेमंद हो सकता है।' : 'expected to rise this week — holding 3–4 days may pay more.') : (hi ? 'स्थिर है — आज बेचना ठीक है।' : 'steady — selling today is fine.')}</>}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <a href="#best-mandi" className="btn bg-white/10 border border-white/20 backdrop-blur hover:bg-white/20"><MapPin size={16} />{t('Best mandi')}</a>
@@ -54,7 +55,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         {[
           [MapPin, 'haldi', 'Best net today', inr(ranked[0].net), `${hi ? ranked[0].hi : ranked[0].en} · 20 qtl`],
-          [TrendingUp, fch >= 0 ? 'green' : 'clay', '7-day outlook', (fch >= 0 ? '+' : '') + fch.toFixed(1) + '%', hi ? c.hi : c.en],
+          [TrendingUp, fch >= 0 ? 'green' : 'clay', '7-day outlook', fch == null ? '—' : (fch >= 0 ? '+' : '') + fch.toFixed(1) + '%', fch == null ? 'After 7 live days' : hi ? c.hi : c.en],
           [Gavel, 'sky', t('Open bids'), String(openBids.length), bestBid ? `best ${inr(bestBid)}` : 'none yet'],
           [Wallet, 'clay', state.live ? 'Order value' : 'Sold this month', inr(state.orders.filter((o) => isMine(o, state.user)).reduce((s, o) => s + o.price * o.qty, 0)), `${state.orders.filter((o) => isMine(o, state.user)).length} orders`],
         ].map(([I, hue, l, v, s]) => (
@@ -81,16 +82,25 @@ export default function Dashboard() {
               </div>
               <div className="mt-2 text-[13px] text-ink-3 num">Min {inr(now.min)} · Max {inr(now.max)}{now.arrivals > 0 && ` · ${now.arrivals} qtl arrived`}</div>
             </div>
+            {fch == null ? <div className="rounded-2xl px-4 py-3 max-w-[260px] bg-paper text-[13px] text-ink-2">{t(FORECAST_NOTE)}</div> : !advised ? (
+              <div className="rounded-2xl px-4 py-3 max-w-[260px] bg-paper">
+                <div className="text-[13px] text-ink-2">{t('7-day forecast')}: <span className="num">{fch > 0 ? '+' : ''}{fch.toFixed(1)}%</span> → <span className="num">{inr(FORECAST[cid].indore[6].modal)}</span></div>
+                <div className="text-[12px] text-ink-3 mt-1">{t(ADVICE_NOTE)}</div>
+              </div>
+            ) : (
             <div className={cx('rounded-2xl px-4 py-3 max-w-[260px]', hold ? 'bg-haldi-100' : 'bg-up/10')}>
               <div className={cx('text-[15px] font-semibold', hold ? 'text-haldi-ink' : 'text-up')}>{hold ? t('Hold for 3–4 days') : t('Sell today')}</div>
               <div className="text-[13px] text-ink-2 mt-0.5">{t('7-day forecast')}: <span className="num">{fch > 0 ? '+' : ''}{fch.toFixed(1)}%</span> → <span className="num">{inr(FORECAST[cid].indore[6].modal)}</span></div>
             </div>
+            )}
           </div>
           <div className="mt-6"><PriceChart cid={cid} mid="indore" days={30} height={340} /></div>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-ink-3">
             <span className="flex items-center gap-1.5"><i className="w-4 h-0.5 bg-field inline-block" />Last 30 days</span>
-            <span className="flex items-center gap-1.5"><i className="w-4 h-0.5 bg-haldi-600 inline-block" />Forecast · {MODEL_LABEL}</span>
-            <span className="flex items-center gap-1.5"><i className="w-4 h-2 bg-haldi/25 inline-block" />Likely range</span>
+            {fch != null && <>
+              <span className="flex items-center gap-1.5"><i className="w-4 h-0.5 bg-haldi-600 inline-block" />Forecast · {MODEL_LABEL}</span>
+              <span className="flex items-center gap-1.5"><i className="w-4 h-2 bg-haldi/25 inline-block" />Likely range</span>
+            </>}
           </div>
         </section>
 
@@ -179,7 +189,7 @@ export default function Dashboard() {
           ) })}
         </div>
       </section>
-      <p className="mt-6 text-[12px] text-ink-3 flex items-center gap-1.5"><Info size={13} />{state.live ? 'Prices are from data.gov.in where the mandi reported, otherwise sample data.' : 'Demo mode with sample prices.'} Forecast: {MODEL_LABEL}.</p>
+      <p className="mt-6 text-[12px] text-ink-3 flex items-center gap-1.5"><Info size={13} />{state.live ? 'Prices are from data.gov.in where the mandi reported; other days are filled in or sample data.' : 'Demo mode with sample prices.'} Forecast: {MODEL_LABEL}.</p>
     </div>
   )
 }

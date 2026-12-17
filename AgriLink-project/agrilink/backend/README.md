@@ -83,16 +83,27 @@ bids are not shown to farmers, counted or accepted. Nothing is edited, so unbloc
 all. If the lot sells to someone else in the meantime, that bid is closed like any other.
 
 The reported MAPE is measured by replaying `baseline-v0` over the stored prices, 7 days ahead.
-On the seeded data it shows how the method behaves on sample prices, not on real markets.
+Sample rows are left out: each replay starts from a real price and is scored on real prices only.
+On a freshly seeded database there is nothing to measure, so the figures are empty.
 The time of the last sync is kept in memory, so a restart clears it.
 
 ## Prices, forecast and SMS
 
 - **Sync:** runs daily at 06:00 IST. With `DATA_GOV_API_KEY` empty it fetches nothing; alerts are
-  still checked against the stored prices. The data.gov.in feed only holds the current day. A real price
+  still checked against the stored prices. That data.gov.in feed only holds the current day;
+  `npm run backfill` loads past days from a second resource, and `npm run export-history` saves
+  2 years to `data/agmarknet_history_long.csv` without touching the database (run it again if it stops). A real price
   replaces any stored price for the same mandi, crop and date; mandis that did not report keep theirs.
 - **Forecast:** `baseline-v0`, a 7 day moving average carried along the 14 day trend, with a
-  low/high band. `trend` is `hold` above +3% over 7 days, else `sell`.
+  low/high band. A mandi and crop gets a
+  forecast only after 7 consecutive days of real prices (`source`, with gaps of up to 2 days filled
+  between real prices). Until then the API returns `available: false`, an empty `days` list and no
+  advice, and best mandi ranks it on today's price. The forecast uses only the real days.
+- **Sell/hold advice:** only when the model's MAPE is more than `ADVICE_MIN_GAIN` points (default 0)
+  below that of "price stays the same". Then `advice` is `true`, `trend` is `hold` above +3% over 7
+  days, else `sell`, and best mandi can rank on the forecast. Otherwise `trend` is `null`,
+  `adviceNote` says why, and best mandi uses today's price. An ML forecast is judged on the
+  `metrics.mape` and `metrics.naiveMape` the ML service sends, measured on real prices.
 - **Distance:** OSRM road distance; if it fails or takes over 3 seconds, straight line × 1.28.
 - **SMS:** a mock that prints to the server console.
 
