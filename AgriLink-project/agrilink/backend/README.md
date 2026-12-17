@@ -49,7 +49,7 @@ npm test        # uses a temporary in-memory MongoDB, not your database
 | GET | `/api/orders` | farmer, FPO, buyer, admin | |
 | PATCH | `/api/orders/:id/advance` | farmer or FPO of the order | |
 
-### Notifications, alerts, admin
+### Notifications and alerts
 
 | Method | Route | Who | Query or body |
 |---|---|---|---|
@@ -57,7 +57,28 @@ npm test        # uses a temporary in-memory MongoDB, not your database
 | PATCH | `/api/notifications/:id/read` | signed in | |
 | GET, POST | `/api/alerts` | farmer, FPO, buyer | `{ commodity, mandi, op: ">" or "<", price }` |
 | PATCH, DELETE | `/api/alerts/:id` | owner | any of the above, or `{ on }` |
-| POST | `/api/admin/sync` | admin | |
+
+### Admin (all need an admin token)
+
+| Method | Route | Query or body |
+|---|---|---|
+| GET | `/api/admin/metrics` | overview: users, listings, orders by stage, `gmv` (completed), `tradeValue` (all), trades per day, ingestion grid, model |
+| GET | `/api/admin/model` | |
+| POST | `/api/admin/sync` | |
+| GET | `/api/admin/users` | `search`, `role`, `blocked`, `page`, `limit` |
+| PATCH | `/api/admin/users/:id` | `{ blocked: true or false }` |
+| GET | `/api/admin/listings` | `status`, `commodity`, `page`, `limit` |
+| GET | `/api/admin/orders` | `stage`, `page`, `limit` |
+| GET | `/api/admin/notifications` | `channel`, `kind`, `page`, `limit` |
+| GET, POST | `/api/admin/mandis` | `{ nameEn, nameHi?, district, lat, lng, feePct? }` |
+| PATCH | `/api/admin/mandis/:slug` | any of the above, or `{ active }` |
+| GET, POST | `/api/admin/commodities` | `{ nameEn, nameHi, category, color? }` |
+| PATCH | `/api/admin/commodities/:slug` | any of the above |
+| POST | `/api/admin/reset-demo` | `{ "confirm": "RESET" }` deletes and reloads all data; off when `NODE_ENV=production` |
+
+The reported MAPE is measured by replaying `baseline-v0` over the stored prices, 7 days ahead.
+On the seeded data it shows how the method behaves on sample prices, not on real markets.
+The time of the last sync is kept in memory, so a restart clears it.
 
 ## Prices, forecast and SMS
 

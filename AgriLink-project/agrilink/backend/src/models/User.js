@@ -39,6 +39,8 @@ const userSchema = new Schema(
     business: { type: businessSchema },
     fpo: { type: fpoSchema },
     alerts: [alertSchema],
+    blocked: { type: Boolean, default: false }, // set by an admin: no sign-in, tokens refused
+    lastActiveAt: Date,
   },
   createdAtOnly,
 )

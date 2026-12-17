@@ -34,6 +34,7 @@ async function fetchAll() {
   const mandis = await Mandi.find({ active: true }).lean()
   const mandiId = Object.fromEntries(mandis.map((m) => [m.slug, m._id]))
   const result = { saved: 0, filled: 0, errors: [] }
+  const pairs = new Set()
 
   for (const commodity of await Commodity.find().lean()) {
     try {
@@ -41,16 +42,21 @@ async function fetchAll() {
       for (const row of normalise(await fetchRecords(env.DATA_GOV_API_KEY, name), Object.keys(mandiId))) {
         result.filled += await savePrice(commodity._id, mandiId[row.mandi], row)
         result.saved++
+        pairs.add(`${row.mandi}|${commodity.slug}`)
       }
     } catch (err) {
       // One crop failing must not stop the others
       result.errors.push(`${commodity.slug}: ${err.message}`)
     }
   }
-  return result
+  return { ...result, pairsUpdated: pairs.size }
 }
 
 let running = false
+let lastRun = null
+
+// Cleared by a server restart
+export const lastSync = () => lastRun
 
 export async function runPriceSync(now = new Date()) {
   if (running) return { skipped: true, reason: 'A sync is already running' }
@@ -60,7 +66,9 @@ export async function runPriceSync(now = new Date()) {
       ? { skipped: false, ...(await fetchAll()) }
       : { skipped: true, reason: 'DATA_GOV_API_KEY is empty' }
     // Alerts are checked against whatever prices are stored, at most once a day each
-    return { ...result, alertsSent: await checkAlerts(now) }
+    const done = { ...result, alertsSent: await checkAlerts(now) }
+    lastRun = { at: now, ...done }
+    return done
   } finally {
     running = false
   }

@@ -1,8 +1,7 @@
-// Orders, notifications, alerts and the admin sync
+// Orders, notifications and alerts
 import * as orders from '../services/orders.js'
 import * as alerts from '../services/alerts.js'
 import { listNotifications, markRead } from '../services/notify.js'
-import { runPriceSync } from '../services/priceSync.js'
 import { ApiError } from '../utils/ApiError.js'
 
 export async function orderList(req, res) {
@@ -38,8 +37,4 @@ export async function alertUpdate(req, res) {
 export async function alertDelete(req, res) {
   await alerts.deleteAlert(req.user, req.params.id)
   res.status(204).end()
-}
-
-export async function sync(req, res) {
-  res.json(await runPriceSync())
 }

@@ -19,7 +19,7 @@ export async function fetchRecords(apiKey, commodityName) {
 }
 
 // "Indore(F&V) APMC" -> "indore"
-const marketSlug = (name = '') => name.replace(/\(.*?\)/g, '').replace(/apmc/i, '').trim().toLowerCase()
+const marketSlug = (name = '') => name.replace(/\(.*?\)/g, '').replace(/apmc/i, '').trim().toLowerCase().replace(/\s+/g, '-')
 
 // Field names vary in case between responses, e.g. Modal_Price or Modal_x0020_Price
 const tidy = (record) => Object.fromEntries(Object.entries(record).map(([k, v]) => [k.toLowerCase().replaceAll('_x0020_', '_'), v]))

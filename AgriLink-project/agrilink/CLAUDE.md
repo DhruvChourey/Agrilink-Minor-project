@@ -139,7 +139,7 @@ Routes:
 
 | Collection | Key fields |
 |---|---|
-| `users` | name, phone (unique, sparse), email (admins), passwordHash, role, language `hi/en`, district, village, location (GeoJSON Point, 2dsphere), crops[], business {name, type, city, gstin, apmcLicence} for buyers, fpo {name, regNo, members} for FPOs, **alerts[]** {commodityId, mandiId, op, price, on, lastSentAt}, createdAt |
+| `users` | name, phone (unique, sparse), email (admins), passwordHash, role, language `hi/en`, district, village, location (GeoJSON Point, 2dsphere), crops[], business {name, type, city, gstin, apmcLicence} for buyers, fpo {name, regNo, members} for FPOs, **alerts[]** {commodityId, mandiId, op, price, on, lastSentAt}, blocked, lastActiveAt, createdAt |
 | `commodities` | slug, nameEn, nameHi, category, unit `quintal`, color |
 | `mandis` | slug, nameEn, nameHi, district, state `MP`, location (GeoJSON Point), feePct (0.01), active |
 | `mandiprices` | mandiId, commodityId, date, minPrice, maxPrice, modalPrice, arrivals, filled, source. **Unique index `{ mandiId, commodityId, date }`** |
@@ -201,11 +201,16 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 **Admin**
 | Method | Route | Notes |
 |---|---|---|
-| GET | `/admin/metrics` | users by role, open listings, pending bids, orders, trade value, trades per day, ingestion health grid, model MAPE |
+| GET | `/admin/metrics` | users by role, listings by status, pending bids, orders by stage, `gmv` (completed orders), `tradeValue` (all orders), trades per day (7 days, IST), ingestion grid + last sync, model MAPE |
+| GET | `/admin/model` | `baseline-v0`, measured MAPE and naive MAPE (overall and per crop), last forecast time |
 | POST | `/admin/sync` | run the Agmarknet sync now; without `DATA_GOV_API_KEY` the fetch is skipped and only alerts are checked |
-| GET / POST / PATCH | `/admin/mandis`, `/admin/commodities` | master data |
-| GET | `/admin/users` | list with filters |
-| POST | `/admin/reset-demo` | dev only: re-seed sample data |
+| GET | `/admin/users?search=&role=&blocked=&page=&limit=` | search name, phone, email, district, business or FPO name |
+| PATCH | `/admin/users/:id` | `{ blocked }`; a blocked user gets 403 `ACCOUNT_BLOCKED` at sign-in and on every token request; admins can't be blocked |
+| GET | `/admin/listings?status=&commodity=&page=&limit=` | all listings, with farmer phone |
+| GET | `/admin/orders?stage=&page=&limit=` | all orders, both parties |
+| GET | `/admin/notifications?channel=&kind=&page=&limit=` | notification / SMS log |
+| GET / POST / PATCH | `/admin/mandis[/:slug]`, `/admin/commodities[/:slug]` | master data; `active: false` pauses a mandi |
+| POST | `/admin/reset-demo` | `{ "confirm": "RESET" }`; deletes and re-seeds everything; refused when `NODE_ENV=production` |
 
 `GET /health` returns `{ ok: true, db: "up" }`.
 

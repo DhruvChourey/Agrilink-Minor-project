@@ -11,6 +11,8 @@ const DUMMY_HASH = bcrypt.hashSync('no-such-account', ROUNDS)
 export const signToken = (user) =>
   jwt.sign({ role: user.role }, env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '7d', subject: String(user._id) })
 
+export const blockedError = () => new ApiError(403, 'ACCOUNT_BLOCKED', 'This account has been blocked. Contact the administrator.')
+
 export const verifyToken = (token) => jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] })
 
 const phoneTaken = () => new ApiError(409, 'PHONE_TAKEN', 'An account with this mobile number already exists')
@@ -34,6 +36,10 @@ export async function login({ identifier, password }) {
   const user = await User.findOne(query).select('+passwordHash')
   const matches = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH)
   if (!user?.passwordHash || !matches) throw new ApiError(401, 'INVALID_CREDENTIALS', 'Wrong phone/email or password')
+  // Told only to someone who knows the password
+  if (user.blocked) throw blockedError()
+  user.lastActiveAt = new Date()
+  await User.updateOne({ _id: user._id }, { lastActiveAt: user.lastActiveAt })
   return user
 }
 

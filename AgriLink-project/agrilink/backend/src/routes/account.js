@@ -18,7 +18,3 @@ alerts.get('/', c.alertList)
 alerts.post('/', validate(alertBody), c.alertCreate)
 alerts.patch('/:id', validate(alertPatch), c.alertUpdate)
 alerts.delete('/:id', c.alertDelete)
-
-export const admin = Router()
-admin.use(requireAuth, requireRole('admin'))
-admin.post('/sync', c.sync)

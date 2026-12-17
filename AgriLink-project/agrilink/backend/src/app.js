@@ -7,7 +7,8 @@ import health from './routes/health.js'
 import auth from './routes/auth.js'
 import prices from './routes/prices.js'
 import listings from './routes/listings.js'
-import { orders, notifications, alerts, admin } from './routes/account.js'
+import { orders, notifications, alerts } from './routes/account.js'
+import admin from './routes/admin.js'
 import { errorHandler, notFound } from './middleware/errorHandler.js'
 
 export const app = express()
