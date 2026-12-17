@@ -1,0 +1,13 @@
+{
+  "name": "agrilink-project",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AgriLink: run the backend and frontend together",
+  "scripts": {
+    "dev": "concurrently -k -n backend,frontend -c blue,green \"npm run dev --prefix backend\" \"npm run dev --prefix frontend -- --strictPort\"",
+    "seed": "npm run seed --prefix backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}

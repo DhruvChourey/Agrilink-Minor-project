@@ -31,7 +31,7 @@ export default function Prices() {
 
   return (
     <div>
-      <PageHead title={t('Mandi prices')} sub="Daily min, max and modal rates from Agmarknet with a 7-day forecast for every mandi and crop.">
+      <PageHead title={t('Mandi prices')} sub="Daily min, max and modal rates with a 7-day forecast for every mandi and crop. Sample data (live sync from data.gov.in when an API key is set).">
         <button className="btn btn-ghost btn-sm" onClick={() => notify('CSV export runs on the API in the full build (GET /api/prices/latest).')}><Download size={15} />Export CSV</button>
       </PageHead>
 
