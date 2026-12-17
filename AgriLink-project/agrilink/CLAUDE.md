@@ -52,9 +52,9 @@ Routes:
 | `#` | `pages/Landing.jsx` | public website (3D hero) |
 | `#platform` | `pages/Platform.jsx` | architecture page |
 | `#login` | `pages/auth/LoginChooser.jsx` | choose role |
-| `#login-farmer` | `pages/auth/FarmerLogin.jsx` | farmer / FPO OTP sign-in + register |
-| `#login-buyer` | `pages/auth/BuyerLogin.jsx` | buyer OTP sign-in + business register |
-| `#login-admin` | `pages/auth/AdminLogin.jsx` | admin email + password + 6-digit TOTP |
+| `#login-farmer` | `pages/auth/FarmerLogin.jsx` | farmer / FPO mobile + password sign-in + register |
+| `#login-buyer` | `pages/auth/BuyerLogin.jsx` | buyer mobile + password sign-in + business register |
+| `#login-admin` | `pages/auth/AdminLogin.jsx` | admin email + password |
 | `#dashboard` | `pages/app/Dashboard.jsx` | farmer |
 | `#prices` | `pages/app/Prices.jsx` | all roles |
 | `#best-mandi` | `pages/app/BestMandi.jsx` | farmer, buyer |
@@ -77,6 +77,10 @@ Routes:
 
 **Design rules for any frontend change:**
 - Do NOT change the look, colours, animations or layout. Only wire data.
+- One exception, **in Phase 6 only**: the login pages (`pages/auth/*` and their shared
+  `components/auth.jsx`) may be edited to replace the OTP/TOTP steps with a password field,
+  keeping the same styling, and to add a "Use demo account" link (demo logins in section 4).
+  Until then those screens still show the old OTP/TOTP steps.
 - Colours come from CSS variables in `src/index.css` (5 palettes via `data-palette`).
   Never hard-code hex colours in components.
 - Use the existing components: `card`, `btn btn-primary`, `Badge`, `Stat`, `Modal`, `Toast`
@@ -89,12 +93,21 @@ Routes:
 ## 4. Domain rules (the important logic)
 
 - **Roles:** `farmer`, `fpo`, `buyer`, `admin`. In the UI, `fpo` users see the farmer console.
-- **Login:**
-  - Farmer / FPO / buyer: mobile OTP. 6 digits, valid 5 minutes, max 5 tries, rate-limit
-    `send-otp` (e.g. 3 per 10 min per phone, 20 per hour per IP). Store only a bcrypt hash of the OTP.
-  - Admin: email + password (bcrypt) followed by a TOTP code (authenticator app, `otplib`).
-    No self sign-up for admins; create the first admin with a seed script.
+- **Login:** password only.
+  - Farmer / FPO / buyer: mobile number + password. They sign up themselves; sign-up can never
+    create an `admin`.
+  - Admin: email + password. No self sign-up for admins; create the first admin with a seed script.
+  - Passwords: at least 8 characters. Store only a bcrypt hash and never return it from the API.
+  - Rate-limit login and register (e.g. 5 failed tries per 15 min per phone or email, 20 per hour
+    per IP).
   - Indian mobile numbers: `/^[6-9]\d{9}$/`. GSTIN (optional, buyers): `/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/`.
+- **Demo logins** (seed data only; `npm run seed` refuses to run when `NODE_ENV=production`):
+
+  | Role | Sign in with | Password | Seeded as |
+  |---|---|---|---|
+  | farmer | `9827041234` | `farmer123` | Ramesh Patel |
+  | buyer | `9893012345` | `buyer123` | Shree Ganesh Traders |
+  | admin | `admin@agrilink.in` | `admin123` | AgriLink Admin |
 - **JWT:** HS256, claims `{ sub: userId, role }`, 7-day expiry. Send as `Authorization: Bearer <token>`.
   Cross-role mutations return **403**.
 - **Listings:** quantity > 0 (qtl), floorPrice > 0 (₹/qtl), grade `A | B | C`, status `OPEN | SOLD | CANCELLED`.
@@ -126,7 +139,7 @@ Routes:
 
 | Collection | Key fields |
 |---|---|
-| `users` | name, phone (unique, sparse), email (admins), passwordHash + totpSecret (admins), role, language `hi/en`, district, village, location (GeoJSON Point, 2dsphere), crops[], business {name, type, city, gstin, apmcLicence} for buyers, fpo {name, regNo, members} for FPOs, **alerts[]** {commodityId, mandiId, op, price, on, lastSentAt}, otp {hash, expiresAt, tries}, createdAt |
+| `users` | name, phone (unique, sparse), email (admins), passwordHash, role, language `hi/en`, district, village, location (GeoJSON Point, 2dsphere), crops[], business {name, type, city, gstin, apmcLicence} for buyers, fpo {name, regNo, members} for FPOs, **alerts[]** {commodityId, mandiId, op, price, on, lastSentAt}, createdAt |
 | `commodities` | slug, nameEn, nameHi, category, unit `quintal`, color |
 | `mandis` | slug, nameEn, nameHi, district, state `MP`, location (GeoJSON Point), feePct (0.01), active |
 | `mandiprices` | mandiId, commodityId, date, minPrice, maxPrice, modalPrice, arrivals, filled, source. **Unique index `{ mandiId, commodityId, date }`** |
@@ -148,11 +161,9 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 **Auth**
 | Method | Route | Role | Notes |
 |---|---|---|---|
-| POST | `/auth/send-otp` | public | `{ phone }` → sends a 6-digit OTP (logged in dev) |
-| POST | `/auth/verify-otp` | public | `{ phone, otp }` → `{ token, user, isNew }` |
-| POST | `/auth/register` | authed (new user) | farmer/FPO or buyer profile; validates GSTIN |
-| POST | `/auth/admin/login` | public | `{ email, password }` → `{ challengeId }` |
-| POST | `/auth/admin/totp` | public | `{ challengeId, code }` → `{ token, user }` |
+| POST | `/auth/register` | public | `{ phone, password, role, ...profile }` → `{ token, user }`; role `farmer`, `fpo` or `buyer`; validates GSTIN; 409 if the phone is taken |
+| POST | `/auth/login` | public | `{ phone, password }` → `{ token, user }` |
+| POST | `/auth/admin/login` | public | `{ email, password }` → `{ token, user }` |
 | GET | `/auth/me` | any | current user |
 | PATCH | `/auth/me` | any | update language, district, crops |
 
@@ -226,7 +237,7 @@ backend/
 │   ├── routes/              # auth, prices, listings, orders, notifications, alerts, admin
 │   ├── controllers/
 │   ├── middleware/          # auth (JWT), requireRole, validate, rateLimit, errorHandler
-│   ├── services/            # sms, otp, agmarknet, forecast, bestMandi, osrm, codes, notify
+│   ├── services/            # sms, agmarknet, forecast, bestMandi, osrm, codes, notify
 │   ├── jobs/priceSync.js    # node-cron 06:00 IST
 │   └── utils/
 ├── scripts/seed.js          # loads the same sample data as frontend/src/lib/data.js
@@ -260,10 +271,10 @@ Frontend (`frontend/.env`): `VITE_API_URL=http://localhost:4000/api`, and `VITE_
 ## 10. Build order (do one phase at a time, plan first, stop after each)
 
 1. **Backend skeleton:** Express app, env validation, DB connect, error handler, health route,
-   9 Mongoose models with indexes, `scripts/seed.js` mirroring `data.js` (+ one admin with TOTP
-   secret printed to the console).
-2. **Auth:** OTP send/verify (mock SMS), register farmer/FPO/buyer, admin password + TOTP, JWT,
-   `requireRole`. Tests.
+   9 Mongoose models with indexes, `scripts/seed.js` mirroring `data.js` (+ the demo logins
+   in section 4).
+2. **Auth:** register farmer/FPO/buyer, password login, admin password login, JWT,
+   `requireRole`, rate limits. Tests.
 3. **Prices:** commodities, mandis, latest, history, baseline forecast, best-mandi (OSRM +
    fallback), node-cron sync from data.gov.in with interpolation, manual admin sync. Tests for the
    best-mandi maths.
@@ -273,7 +284,8 @@ Frontend (`frontend/.env`): `VITE_API_URL=http://localhost:4000/api`, and `VITE_
 5. **Admin:** metrics, master data, users, reset-demo.
 6. **Connect frontend:** add `frontend/src/lib/api.js` (fetch wrapper with JWT from localStorage,
    401 → go to `#login`), replace reducer actions with API calls (keep demo fallback), wire every
-   login page and app page listed in section 3. No visual changes.
+   login page and app page listed in section 3. No visual changes, except the login-page
+   exception in section 3.
 7. **Postman collection + README** with setup steps and the 2-minute demo script.
 
 After every phase: run the server, run `npm test`, show what changed, and wait.
@@ -283,7 +295,7 @@ After every phase: run the server, run `npm test`, show what changed, and wait.
 ## 11. Conventions
 
 - Validate every request body and query. Numbers come in as strings from query params, so parse them.
-- Never log OTPs, passwords or tokens outside development.
+- Never log passwords or tokens outside development.
 - Money is in ₹ per quintal as integers. Format only in the frontend.
 - Dates: store UTC, compute the "day" for mandi prices in IST.
 - Keep controllers thin and put logic in `services/`.
