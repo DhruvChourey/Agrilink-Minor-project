@@ -1,6 +1,6 @@
 import { Chart as C, LineElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip, BarElement } from 'chart.js'
 import { Line, Bar } from 'react-chartjs-2'
-import { HISTORY, FORECAST, DAYS, dayLabel } from '../lib/data.js'
+import { HISTORY, FORECAST, DAYS, dayLabel, shortDate } from '../lib/data.js'
 import { inr } from '../lib/format.js'
 import { useStore } from '../lib/store.jsx'
 
@@ -21,7 +21,7 @@ export function PriceChart({ cid, mid, days = 30, compare = [], height = 300, sh
   const tooltip = { ...tooltipBase, backgroundColor: cv('brand-900') }
   const hist = HISTORY[cid][mid].slice(-days)
   const fc = FORECAST[cid][mid]
-  const labels = [...hist.map((_, i) => dayLabel(i - hist.length + 1)), ...(showForecast ? fc.map((_, i) => dayLabel(i + 1)) : [])]
+  const labels = [...hist.map((d, i) => (d.date ? shortDate(d.date) : dayLabel(i - hist.length + 1))), ...(showForecast ? fc.map((d, i) => (d.date ? shortDate(d.date) : dayLabel(i + 1))) : [])]
   const pad = (arr, before, after) => [...Array(before).fill(null), ...arr, ...Array(after).fill(null)]
   const n = hist.length
   const f = showForecast ? fc.length : 0

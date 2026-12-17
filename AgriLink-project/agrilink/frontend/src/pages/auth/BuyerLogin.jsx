@@ -3,7 +3,7 @@ import { gsap } from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { ShoppingBasket, Store, Factory, Building2, Truck, BadgeCheck, MapPin } from 'lucide-react'
 import { Logo } from '../../components/ui.jsx'
-import { AuthLayout, ModeTabs, Steps, StepPanel, PhoneInput, validPhone, OtpBoxes, useCountdown, Resend, Choice, Actions, ErrorLine, wait } from '../../components/auth.jsx'
+import { AuthLayout, ModeTabs, Steps, StepPanel, PhoneInput, validPhone, PasswordInput, DemoLink, DEMO_LOGINS, Choice, Actions, ErrorLine } from '../../components/auth.jsx'
 import { useStore } from '../../lib/store.jsx'
 import { go } from '../../lib/router.js'
 import { COMMODITIES, MANDIS, latest, commodity } from '../../lib/data.js'
@@ -69,7 +69,7 @@ function BuyerAside() {
       <div>
         <h2 className="text-[42px] font-semibold tracking-[-0.04em] leading-[1.02] max-w-[15ch] text-field-800">Buy straight from the farm gate.</h2>
         <ul className="mt-5 grid grid-cols-2 gap-x-6 gap-y-2 text-[14px] text-field-800/75 max-w-[420px]">
-          {['Graded lots from farmers & FPOs', 'Mandi rate beside every lot', 'OTP-verified sellers', 'Order tracking by SMS'].map((x) => <li key={x} className="flex gap-2"><BadgeCheck size={16} className="text-field-800 mt-0.5 shrink-0" />{x}</li>)}
+          {['Graded lots from farmers & FPOs', 'Mandi rate beside every lot', 'Sold directly by growers', 'Order tracking by SMS'].map((x) => <li key={x} className="flex gap-2"><BadgeCheck size={16} className="text-field-800 mt-0.5 shrink-0" />{x}</li>)}
         </ul>
       </div>
     </div>
@@ -77,49 +77,53 @@ function BuyerAside() {
 }
 
 export default function BuyerLogin() {
-  const { state, dispatch, notify } = useStore()
+  const { state, notify, signIn, register } = useStore()
   const [mode, setMode] = useState('signin')
   const [step, setStep] = useState(0)
   const [phone, setPhone] = useState('')
-  const [otp, setOtp] = useState(Array(6).fill(''))
+  const [password, setPassword] = useState('')
   const [b, setB] = useState({ name: '', type: 'trader', city: 'Indore', gst: '', licence: '', crops: ['onion', 'soybean'] })
   const [err, setErr] = useState({})
   const [busy, setBusy] = useState(false)
-  const [timer, resetTimer] = useCountdown(step === 1)
-  const steps = mode === 'signin' ? ['Mobile', 'OTP'] : ['Mobile', 'OTP', 'Business', 'Interests']
+  const steps = mode === 'signin' ? ['Mobile', 'Password'] : ['Mobile', 'Password', 'Business', 'Interests']
 
-  const finish = () => {
-    dispatch({ type: 'set', patch: { authed: true, role: 'buyer', lang: state.lang } })
-    notify(mode === 'signin' ? 'Signed in as Shree Ganesh Traders.' : `Account created for ${b.name.trim()}. Verification under review — you can browse and bid now.`)
-    go('market')
+  const finish = (who) => {
+    if (who.demo) notify('Server not reachable. Showing sample data (demo mode).', 'err')
+    else notify(mode === 'signin' ? `Signed in as ${who.name}.` : `Account created for ${who.name}. You can browse and bid now.`)
+    go({ farmer: 'dashboard', admin: 'admin' }[who.role] ?? 'market')
   }
+
+  const run = async (call) => {
+    setErr({})
+    setBusy(true)
+    try { finish(await call()) } catch (e) { setErr({ server: e.message }) } finally { setBusy(false) }
+  }
+  const useDemo = () => run(() => signIn({ ...DEMO_LOGINS.buyer, role: 'buyer' }))
 
   const next = async (e) => {
     e.preventDefault()
     setErr({})
     if (step === 0) {
       if (!validPhone(phone)) return setErr({ phone: 'Enter a valid 10-digit Indian mobile number' })
-      setBusy(true); await wait(); setBusy(false)
-      setOtp(Array(6).fill('')); resetTimer(); notify(`OTP sent to +91 ${phone.slice(0, 5)} ${phone.slice(5)}`, 'sms')
       return setStep(1)
     }
     if (step === 1) {
-      if (otp.join('').length !== 6) return setErr({ otp: 'Enter all 6 digits' })
-      setBusy(true); await wait(); setBusy(false)
-      return mode === 'signin' ? finish() : setStep(2)
+      if (mode === 'signin') return password ? run(() => signIn({ identifier: phone, password, role: 'buyer' })) : setErr({ pw: 'Enter your password' })
+      return password.length < 6 ? setErr({ pw: 'Use at least 6 characters' }) : setStep(2)
     }
     if (step === 2) {
       const e2 = {}
-      if (!b.name.trim()) e2.name = 'Business name is required'
+      if (b.name.trim().length < 2) e2.name = 'Business name is required'
       if (b.gst && !GST.test(b.gst)) e2.gst = 'GSTIN should look like 23ABCDE1234F1Z5'
       if (Object.keys(e2).length) return setErr(e2)
       return setStep(3)
     }
-    if (step === 3) {
-      if (!b.crops.length) return setErr({ crops: 'Pick at least one crop' })
-      setBusy(true); await wait(); setBusy(false)
-      finish()
-    }
+    if (!b.crops.length) return setErr({ crops: 'Pick at least one crop' })
+    const name = b.name.trim()
+    run(() => register(
+      { role: 'buyer', name, phone, password, crops: b.crops, language: state.lang, business: { name, type: b.type, city: b.city, gstin: b.gst, apmcLicence: b.licence } },
+      { district: MANDIS.find((m) => m.en === b.city)?.district ?? b.city },
+    ))
   }
 
   return (
@@ -138,12 +142,10 @@ export default function BuyerLogin() {
           </>)}
 
           {step === 1 && (<>
-            <h1 className="text-[30px] font-semibold tracking-[-0.035em]">Enter the code</h1>
-            <p className="mt-2 text-ink-2">Sent to <span className="num text-ink">+91 {phone.slice(0, 5)} {phone.slice(5)}</span> · <button type="button" className="text-field font-medium" onClick={() => setStep(0)}>change</button></p>
-            <div className="mt-8"><OtpBoxes value={otp} onChange={setOtp} error={err.otp} /></div>
-            <ErrorLine>{err.otp}</ErrorLine>
-            <Resend t={timer} onResend={() => { resetTimer(); notify('A new OTP has been sent.', 'sms') }} />
-            <p className="mt-1 text-[12px] text-ink-3">Demo: any 6 digits work.</p>
+            <h1 className="text-[30px] font-semibold tracking-[-0.035em]">{mode === 'signin' ? 'Enter your password' : 'Create a password'}</h1>
+            <p className="mt-2 text-ink-2">For <span className="num text-ink">+91 {phone.slice(0, 5)} {phone.slice(5)}</span> · <button type="button" className="text-field font-medium" onClick={() => setStep(0)}>change</button></p>
+            <div className="mt-8"><PasswordInput value={password} onChange={setPassword} error={err.pw} hint={mode === 'register' ? 'At least 6 characters' : undefined} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} /></div>
+            <ErrorLine>{err.pw}</ErrorLine>
           </>)}
 
           {step === 2 && (<>
@@ -186,8 +188,10 @@ export default function BuyerLogin() {
           </>)}
         </StepPanel>
 
+        <ErrorLine>{err.server}</ErrorLine>
         <Actions busy={busy} onBack={step > 0 ? () => { setErr({}); setStep(step - 1) } : null}
-          label={step === 0 ? 'Send OTP' : step === 1 ? 'Verify' : step === 2 ? 'Continue' : 'Open marketplace'} />
+          label={step === 0 ? 'Continue' : step === 1 ? (mode === 'signin' ? 'Sign in' : 'Continue') : step === 2 ? 'Continue' : 'Open marketplace'} />
+        {mode === 'signin' && <DemoLink onClick={useDemo} disabled={busy} />}
       </form>
       <p className="mt-8 text-[13px] text-ink-3">Selling produce? <a href="#login-farmer" className="text-field font-medium">Farmer sign in</a></p>
     </AuthLayout>

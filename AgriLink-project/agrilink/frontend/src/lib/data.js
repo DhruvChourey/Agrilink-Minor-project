@@ -1,4 +1,4 @@
-// Sample data for the AgriLink prototype. Shapes follow the 9 MongoDB collections in the report
+// Sample data for the AgriLink prototype, replaced by server data after sign-in (see hydrate below). Shapes follow the 9 MongoDB collections in the report
 // (users, commodities, mandis, mandiprices, priceforecasts, listings, bids, orders, notifications).
 
 function rng(seed) {
@@ -78,10 +78,46 @@ COMMODITIES.forEach((c, ci) => {
   })
 })
 
+// Price dates from the server are midnight UTC of the mandi's day
+export const shortDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })
+
+const CROP_ORDER = COMMODITIES.map((c) => c.id)
+const MANDI_ORDER = MANDIS.map((m) => m.id)
+const SAMPLE_KM = Object.fromEntries(MANDIS.map((m) => [m.id, m.km]))
+const place = (order, id) => (order.includes(id) ? order.indexOf(id) : order.length)
+
+// Swaps the sample market data for the server's, in the same shapes, so no screen has to change
+export function hydrate({ commodities, mandis, series }, km = {}) {
+  if (!commodities.length || !mandis.length) return
+  for (const table of [HISTORY, FORECAST]) for (const key of Object.keys(table)) delete table[key]
+  for (const c of commodities) {
+    HISTORY[c.slug] = {}
+    FORECAST[c.slug] = {}
+  }
+  for (const s of series) {
+    HISTORY[s.commodity][s.mandi] = s.history.map((d) => ({ date: d.date, min: d.minPrice, max: d.maxPrice, modal: d.modalPrice, arrivals: d.arrivals ?? 0 }))
+    FORECAST[s.commodity][s.mandi] = s.forecast.map((d) => ({ date: d.date, modal: d.modal, lo: d.lo, hi: d.hi }))
+  }
+  MANDIS.splice(0, MANDIS.length, ...mandis
+    .map((m) => {
+      const [lng, lat] = m.location.coordinates
+      // Distance from the sample farm only if the server gave none
+      const straight = Math.round(Math.hypot(lat - 22.98, (lng - 76.12) * 0.92) * 111 * 1.28)
+      return { id: m.slug, en: m.nameEn, hi: m.nameHi, district: m.district, lat, lng, fee: m.feePct, offset: 0, km: km[m.slug] ?? SAMPLE_KM[m.slug] ?? straight }
+    })
+    .sort((a, b) => place(MANDI_ORDER, a.id) - place(MANDI_ORDER, b.id)))
+  COMMODITIES.splice(0, COMMODITIES.length, ...commodities
+    .map((c) => {
+      const series = HISTORY[c.slug].indore ?? Object.values(HISTORY[c.slug])[0]
+      return { id: c.slug, en: c.nameEn, hi: c.nameHi, category: c.category, color: c.color ?? '#5E7F3A', base: series.at(-1).modal }
+    })
+    .sort((a, b) => place(CROP_ORDER, a.id) - place(CROP_ORDER, b.id)))
+}
+
 export const commodity = (id) => COMMODITIES.find((c) => c.id === id)
 export const mandi = (id) => MANDIS.find((m) => m.id === id)
-export const latest = (c, m) => HISTORY[c][m][DAYS - 1]
-export const prev = (c, m) => HISTORY[c][m][DAYS - 2]
+export const latest = (c, m) => HISTORY[c][m].at(-1)
+export const prev = (c, m) => HISTORY[c][m].at(-2)
 export const change = (c, m) => {
   const a = latest(c, m).modal, b = prev(c, m).modal
   return ((a - b) / b) * 100
@@ -103,7 +139,8 @@ export function rankMandis(cid, qty = 20, rate = 28, useForecast = false) {
   }).sort((a, b) => b.net - a.net)
 }
 
-export const MODEL = { name: 'XGBoost 0.6 + LSTM 0.4', version: 'v1.3.0', mape: 3.81, naive: 7.62, rmse: 74.2, mae: 61.5 }
+// What forecasts the prices today. Its measured error comes from GET /api/model.
+export const MODEL_LABEL = 'baseline-v0 (placeholder) - XGBoost + LSTM ensemble planned'
 
 export const SEED = {
   user: { id: 'U-2201', name: 'Ramesh Patel', phone: '98270 41xxx', role: 'farmer', village: 'Bisalkhedi', district: 'Dewas', crops: ['onion', 'wheat', 'soybean'] },

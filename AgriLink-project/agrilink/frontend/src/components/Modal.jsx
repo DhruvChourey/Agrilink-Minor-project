@@ -4,15 +4,18 @@ import { X } from 'lucide-react'
 
 export default function Modal({ open, onClose, title, children, width = 480 }) {
   const box = useRef(null), bg = useRef(null)
+  // Callers pass a new function on every render; re-running the effect for that would steal focus while typing
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
   useEffect(() => {
     if (!open) return
     gsap.fromTo(bg.current, { opacity: 0 }, { opacity: 1, duration: 0.25 })
     gsap.fromTo(box.current, { y: 30, opacity: 0, scale: 0.98 }, { y: 0, opacity: 1, scale: 1, duration: 0.45, ease: 'power3.out' })
-    const k = (e) => e.key === 'Escape' && onClose()
+    const k = (e) => e.key === 'Escape' && close.current()
     addEventListener('keydown', k)
-    box.current?.querySelector('input,button')?.focus()
+    ;(box.current?.querySelector('input') ?? box.current?.querySelector('button'))?.focus()
     return () => removeEventListener('keydown', k)
-  }, [open, onClose])
+  }, [open])
   if (!open) return null
   return (
     <div className="fixed inset-0 z-[80] grid place-items-end sm:place-items-center p-0 sm:p-6" role="dialog" aria-modal="true" aria-label={title}>

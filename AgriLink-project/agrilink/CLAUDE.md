@@ -65,22 +65,25 @@ Routes:
 | `#alerts` | `pages/app/Alerts.jsx` | farmer, buyer |
 | `#admin` | `pages/app/Admin.jsx` | admin |
 
-**State today is fake/local:**
-- `src/lib/data.js` holds sample commodities, mandis, 60 days of generated price history,
-  7-day forecasts, `rankMandis()` (best-mandi rule), and `SEED` (user, listings, bids,
-  orders, notifications, alerts).
-- `src/lib/store.jsx` is a `useReducer` store saved to localStorage. Actions:
-  `set`, `reset`, `listing`, `bid`, `accept`, `advance`, `alert`, `unalert`.
-  It also holds UI settings: `role`, `lang`, `theme`, `palette`, `fx`, `side`, `authed`.
-- UI settings (theme, palette, effects, sidebar, language) stay in localStorage. Only
-  **business data** moves to the API.
+**Data (Phase 6 done):**
+- `src/lib/api.js` is the only door to the backend (JWT in localStorage; a 401 or a blocked
+  account signs out and goes to `#login`).
+- `src/lib/store.jsx` is "live" once signed in: actions call the API and then reload. Server
+  data is never written to localStorage.
+- `src/lib/live.js` turns API answers into the shapes the screens draw, and `hydrate()` in
+  `src/lib/data.js` swaps the sample market data for the server's.
+- "Demo" mode (the sample data in `data.js`) is used when `VITE_DEMO=true` or the server
+  cannot be reached.
+- UI settings (theme, palette, effects, sidebar, language) stay in localStorage.
+- Forecast accuracy is never hard-coded: screens read `GET /api/model` and label it
+  "baseline-v0 (placeholder) - XGBoost + LSTM ensemble planned".
 
 **Design rules for any frontend change:**
 - Do NOT change the look, colours, animations or layout. Only wire data.
 - One exception, **in Phase 6 only**: the login pages (`pages/auth/*` and their shared
   `components/auth.jsx`) may be edited to replace the OTP/TOTP steps with a password field,
   keeping the same styling, and to add a "Use demo account" link (demo logins in section 4).
-  Until then those screens still show the old OTP/TOTP steps.
+  Done: the login screens use passwords.
 - Colours come from CSS variables in `src/index.css` (5 palettes via `data-palette`).
   Never hard-code hex colours in components.
 - Use the existing components: `card`, `btn btn-primary`, `Badge`, `Stat`, `Modal`, `Toast`
@@ -161,7 +164,7 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 **Auth**
 | Method | Route | Role | Notes |
 |---|---|---|---|
-| POST | `/auth/register` | public | `{ role, name, phone, password, ... }` → 201 `{ token, user }`; role `farmer` (with `village`, `district`), `fpo` (same, plus optional `fpo {name}`) or `buyer` (with `business {name, gstin?}`); 409 if the phone is taken |
+| POST | `/auth/register` | public | `{ role, name, phone, password, ... }` → 201 `{ token, user }`; role `farmer` (with `village`, `district`), `fpo` (same, plus optional `fpo {name, regNo, members}`) or `buyer` (with `business {name, gstin?}`); 409 if the phone is taken |
 | POST | `/auth/login` | public | `{ identifier, password }` → `{ token, user }`; identifier is the phone (farmer, fpo, buyer) or email (admin); any wrong detail gives the same 401 |
 | GET | `/auth/me` | any | `{ user }` |
 | PATCH | `/auth/me` | any | language and own profile fields; phone, email, role and password can't be changed here |
@@ -171,6 +174,8 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 |---|---|---|---|
 | GET | `/commodities` | public | list |
 | GET | `/mandis` | public | list with coordinates |
+| GET | `/model` | public | forecast model name and measured MAPE; shown on the public pages and Mandi prices; the Admin screen uses `/admin/metrics` |
+| GET | `/prices/snapshot?days=60` | any | history and 7-day forecast for every crop and mandi in one answer (what the frontend loads) |
 | GET | `/prices/latest?commodity=onion` | any | latest min/max/modal per mandi + today's change % |
 | GET | `/prices/history?commodity=&mandi=&days=60` | any | daily series; `days` 2–365, default 60 |
 | GET | `/prices/forecast?commodity=&mandi=` | any | 7 days + trend badge (`hold` / `sell`) |
@@ -205,11 +210,11 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 | GET | `/admin/model` | `baseline-v0`, measured MAPE and naive MAPE (overall and per crop), last forecast time |
 | POST | `/admin/sync` | run the Agmarknet sync now; without `DATA_GOV_API_KEY` the fetch is skipped and only alerts are checked |
 | GET | `/admin/users?search=&role=&blocked=&page=&limit=` | search name, phone, email, district, business or FPO name |
-| PATCH | `/admin/users/:id` | `{ blocked }`; a blocked user gets 403 `ACCOUNT_BLOCKED` at sign-in and on every token request; admins can't be blocked |
+| PATCH | `/admin/users/:id` | `{ blocked }`; a blocked user gets 403 `ACCOUNT_BLOCKED` at sign-in and on every token request; admins can't be blocked. Their open lots are hidden and take no bids, and their pending bids are not shown, counted or accepted; unblocking restores all of it |
 | GET | `/admin/listings?status=&commodity=&page=&limit=` | all listings, with farmer phone |
 | GET | `/admin/orders?stage=&page=&limit=` | all orders, both parties |
 | GET | `/admin/notifications?channel=&kind=&page=&limit=` | notification / SMS log |
-| GET / POST / PATCH | `/admin/mandis[/:slug]`, `/admin/commodities[/:slug]` | master data; `active: false` pauses a mandi |
+| GET / POST / PATCH | `/admin/mandis[/:slug]`, `/admin/commodities[/:slug]` | master data; `active: false` pauses a mandi (not Indore, the reference mandi) |
 | POST | `/admin/reset-demo` | `{ "confirm": "RESET" }`; deletes and re-seeds everything; refused when `NODE_ENV=production` |
 
 `GET /health` returns `{ ok: true, db: "up" }`.

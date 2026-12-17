@@ -8,7 +8,8 @@ import { ArrowRight, ArrowUpRight, Database, LineChart, MapPin, Gavel, Check, Mi
 import FieldScene from '../three/FieldScene.jsx'
 import { SiteNav, SiteFooter, useLenis } from '../components/Site.jsx'
 import { Delta, Spark } from '../components/ui.jsx'
-import { COMMODITIES, MANDIS, HISTORY, FORECAST, latest, change, forecastChange, rankMandis, MODEL } from '../lib/data.js'
+import { COMMODITIES, MANDIS, HISTORY, FORECAST, latest, change, forecastChange, rankMandis, MODEL_LABEL } from '../lib/data.js'
+import { useModelInfo } from '../lib/useModel.js'
 import { inr } from '../lib/format.js'
 import { Aurora } from '../components/chrome.jsx'
 
@@ -243,7 +244,7 @@ function Problem() {
 function How() {
   const steps = [
     { k: 'Collect', icon: Database, t: 'Daily mandi prices, cleaned', d: 'A scheduled job pulls arrivals and modal prices from data.gov.in (Agmarknet) at 06:00 IST, fills gaps and stores them in MongoDB.', v: <VCollect /> },
-    { k: 'Forecast', icon: LineChart, t: 'Where prices go this week', d: 'An XGBoost + LSTM ensemble predicts the modal price for the next 7 days, checked against a naive baseline with MAE, RMSE and MAPE.', v: <VForecast /> },
+    { k: 'Forecast', icon: LineChart, t: 'Where prices go this week', d: 'Today a placeholder baseline (baseline-v0) estimates the modal price for the next 7 days and is measured against a naive forecast. An XGBoost + LSTM ensemble is planned.', v: <VForecast /> },
     { k: 'Recommend', icon: MapPin, t: 'The mandi that pays most, net', d: 'Mandis are ranked by net price after road transport (OSRM distance) and market fees — not by the headline rate.', v: <VRank /> },
     { k: 'Connect', icon: Gavel, t: 'Buyers bid on your lot', d: 'List with a floor price. Buyers bid at or above it, you get an SMS for every bid, and accept the best one in a tap.', v: <VBids /> },
   ]
@@ -294,6 +295,7 @@ function VCollect() {
 }
 
 function VForecast() {
+  const model = useModelInfo()
   const h = HISTORY.onion.indore.slice(-21).map((d) => d.modal)
   const f = FORECAST.onion.indore
   const all = [...h, ...f.map((d) => d.hi), ...f.map((d) => d.lo)]
@@ -313,7 +315,7 @@ function VForecast() {
         <path d={fp} fill="none" stroke="rgb(var(--accent-600))" strokeWidth="2.2" strokeDasharray="5 4" />
         <text x={x(h.length - 1) + 6} y="14" fontSize="11" fill="rgb(var(--ink-3))">forecast</text>
       </svg>
-      <div className="mt-2 flex gap-4 text-[12px] text-ink-3"><span>MAPE {MODEL.mape}%</span><span>naive {MODEL.naive}%</span></div>
+      <div className="mt-2 text-[12px] text-ink-3">{MODEL_LABEL}{model?.mape != null && ` · MAPE ${model.mape}% vs naive ${model.naiveMape}% on sample prices`}</div>
     </div>
   )
 }
@@ -404,10 +406,12 @@ function Preview() {
 }
 
 function Numbers() {
+  const model = useModelInfo()
   const n = [
     { v: 5, l: 'pilot crops', s: 'onion, tomato, potato, wheat, soybean' },
     { v: 8, l: 'mandis in Madhya Pradesh', s: 'Malwa and Bhopal belts' },
-    { v: MODEL.mape, d: 2, l: '% forecast MAPE', s: `against ${MODEL.naive}% for a naive baseline`, suf: '' },
+    // Read from the API, so it is not animated like the fixed counts
+    { live: model?.mape != null ? model.mape : '—', l: '% forecast MAPE · baseline-v0', s: model?.mape != null ? `placeholder, on sample prices (naive ${model.naiveMape}%). XGBoost + LSTM ensemble planned` : MODEL_LABEL },
     { v: 7, l: 'day price horizon', s: 'refreshed every morning' },
   ]
   return (
@@ -415,13 +419,13 @@ function Numbers() {
       <div className="wrap grid grid-cols-2 lg:grid-cols-4 divide-x divide-line" data-stagger>
         {n.map((x) => (
           <div key={x.l} className="py-12 px-5 first:pl-0">
-            <div className="text-[44px] md:text-[60px] font-semibold tracking-[-0.05em] leading-none num"><span data-count={x.v} data-dec={x.d || 0}>{x.v}</span></div>
+            <div className="text-[44px] md:text-[60px] font-semibold tracking-[-0.05em] leading-none num">{x.live !== undefined ? <span>{x.live}</span> : <span data-count={x.v} data-dec={x.d || 0}>{x.v}</span>}</div>
             <div className="mt-3 font-medium">{x.l}</div>
             <div className="mt-1 text-[14px] text-ink-3">{x.s}</div>
           </div>
         ))}
       </div>
-      <p className="wrap pb-6 text-[12px] text-ink-3">Forecast figures are from the project's test run on historical onion prices (Test Case 1 in the report).</p>
+      <p className="wrap pb-6 text-[12px] text-ink-3">The forecast figure is measured by the server on the stored sample prices, not on real market history.</p>
     </section>
   )
 }
@@ -473,7 +477,7 @@ function Compare() {
 function Roles() {
   const roles = [
     { hue: 'bg-leaf-soft text-leaf', bar: 'bg-leaf', icon: Sprout, h: 'Farmers & FPOs', d: 'Know today\'s rate, the week ahead and the best mandi before loading the trolley.', l: ['Price dashboard in Hindi or English', 'Floor price suggested from live rates', 'Compare bids with mandi benchmark', 'SMS for bids and price alerts'], href: '#dashboard', cta: 'Farmer dashboard' },
-    { hue: 'bg-haldi-100 text-haldi-ink', bar: 'bg-haldi', icon: ShoppingBasket, h: 'Buyers & traders', d: 'Source graded lots straight from farms and FPOs, with the mandi rate beside every listing.', l: ['Filter by crop, grade and distance', 'Bid at or above the floor price', 'Order tracking to delivery', 'Verified farmers by OTP'], href: '#market', cta: 'Open marketplace' },
+    { hue: 'bg-haldi-100 text-haldi-ink', bar: 'bg-haldi', icon: ShoppingBasket, h: 'Buyers & traders', d: 'Source graded lots straight from farms and FPOs, with the mandi rate beside every listing.', l: ['Filter by crop, grade and distance', 'Bid at or above the floor price', 'Order tracking to delivery', 'Buy directly from farmers and FPOs'], href: '#market', cta: 'Open marketplace' },
     { hue: 'bg-sky-soft text-sky', bar: 'bg-sky', icon: ShieldCheck, h: 'Administrators', d: 'Keep data fresh and trades healthy across mandis, crops and users.', l: ['Daily ingestion health', 'Forecast accuracy (MAPE) tracking', 'Mandi and commodity master data', 'Trade volume analytics'], href: '#admin', cta: 'Admin console' },
   ]
   return (

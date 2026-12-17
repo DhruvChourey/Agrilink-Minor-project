@@ -1,15 +1,23 @@
-import { createContext, useContext, useEffect, useReducer, useCallback, useState } from 'react'
+// UI settings live in localStorage. Business data comes from the server once signed in ("live");
+// without a server the store falls back to the sample data ("demo").
+import { createContext, useContext, useEffect, useReducer, useCallback, useState, useMemo } from 'react'
 import { flushSync } from 'react-dom'
 import { SEED, commodity } from './data.js'
 import { translate } from './i18n.js'
 import { inr } from './format.js'
+import { api, ApiError, getToken, setToken, clearToken, DEMO_ONLY, SIGNED_OUT } from './api.js'
+import { loadPrices, loadBusiness, toUser, uiRole } from './live.js'
 
 const KEY = 'agrilink-demo-v1'
 const Ctx = createContext(null)
 
-const DEFAULTS = () => ({ ...structuredClone(SEED), role: 'farmer', lang: 'en', authed: false, theme: 'light', side: false, palette: 'teal', fx: { glass: true, aurora: true, bloom: true, cursor: true } })
+const DEFAULTS = () => ({ ...structuredClone(SEED), role: 'farmer', lang: 'en', authed: false, demo: false, live: false, ready: true, theme: 'light', side: false, palette: 'teal', fx: { glass: true, aurora: true, bloom: true, cursor: true } })
+const NOTHING = () => ({ user: { id: '', name: '', displayName: '', phone: '', role: '', village: '', district: '', city: '', crops: [] }, listings: [], bids: [], orders: [], notifications: [], alerts: [] })
+const UI = ['role', 'lang', 'theme', 'side', 'palette', 'fx']
+const pickUi = (s) => Object.fromEntries(UI.map((k) => [k, s[k]]))
 
-function load() {
+// What was last kept in this browser: UI settings and the sample (demo) data
+function kept() {
   try {
     const hot = window.claude?.hot?.data
     if (hot && hot.listings) return { ...DEFAULTS(), ...hot }
@@ -23,11 +31,22 @@ function load() {
   return DEFAULTS()
 }
 
+function load() {
+  const saved = kept()
+  if (!DEMO_ONLY && getToken()) return { ...saved, ...NOTHING(), live: true, ready: false, authed: true, demo: false }
+  return { ...saved, live: false, ready: true, authed: Boolean((saved.demo || DEMO_ONLY) && saved.authed) }
+}
+
 const stamp = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
 
 function reducer(s, a) {
   switch (a.type) {
     case 'set': return { ...s, ...a.patch }
+    case 'live-start': return { ...s, ...NOTHING(), user: a.user, role: a.role, live: true, ready: false, authed: true, demo: false }
+    case 'loaded': return { ...s, ...a.data, ready: true }
+    case 'data': return { ...s, ...a.data }
+    case 'demo': return { ...kept(), ...pickUi(s), role: a.role, authed: true, demo: true, live: false, ready: true }
+    case 'signout': return { ...kept(), ...pickUi(s), authed: false, demo: false, live: false, ready: true }
     case 'reset': return { ...structuredClone(SEED), role: s.role, lang: s.lang, authed: s.authed, theme: s.theme, side: s.side, palette: s.palette, fx: s.fx }
     case 'listing': {
       const n = Math.max(...s.listings.map((l) => +l.id.split('-')[1])) + 1
@@ -67,7 +86,9 @@ export function StoreProvider({ children }) {
   const [toast, setToast] = useState(null)
 
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* ignore */ }
+    // Server data is never written here, so the sample data survives a live session
+    const save = state.live ? { ...kept(), ...pickUi(state), authed: false, demo: false, live: false } : state
+    try { localStorage.setItem(KEY, JSON.stringify(save)) } catch { /* ignore */ }
     document.documentElement.lang = state.lang
     const h = document.documentElement
     h.classList.toggle('dark', state.theme === 'dark')
@@ -116,14 +137,126 @@ export function StoreProvider({ children }) {
 
   const setFx = useCallback((k, v) => dispatch({ type: 'set', patch: { fx: { ...state.fx, [k]: v } } }), [state.fx])
 
+  // Fetch this person's data again, after a change or when a screen opens
+  const refresh = useCallback(async () => {
+    const token = getToken()
+    if (!token) return
+    const { user: me } = await api('/auth/me')
+    const user = toUser(me)
+    const data = await loadBusiness(user)
+    if (getToken() === token) dispatch({ type: 'data', data: { user, role: uiRole(me.role), ...data } })
+  }, [])
+
+  // First load after sign-in or a page reload
+  useEffect(() => {
+    if (!state.live || state.ready) return
+    let stale = false
+    ;(async () => {
+      try {
+        const { user: me } = await api('/auth/me')
+        const user = toUser(me)
+        await loadPrices(user)
+        const data = await loadBusiness(user)
+        if (!stale) dispatch({ type: 'loaded', data: { user, role: uiRole(me.role), ...data } })
+      } catch (err) {
+        if (stale || !getToken()) return // a 401 already signed out
+        notify(`${err.message}. Showing sample data.`, 'err')
+        dispatch({ type: 'demo', role: state.role })
+      }
+    })()
+    return () => { stale = true }
+  }, [state.live, state.ready, state.user.id]) // eslint-disable-line
+
+  useEffect(() => {
+    const out = (e) => {
+      dispatch({ type: 'signout' })
+      notify(e.detail || 'Please sign in again.', 'err')
+      location.hash = 'login'
+    }
+    addEventListener(SIGNED_OUT, out)
+    return () => removeEventListener(SIGNED_OUT, out)
+  }, [notify])
+
+  const enter = useCallback((token, account, remember) => {
+    setToken(token, remember)
+    dispatch({ type: 'live-start', user: toUser(account), role: uiRole(account.role) })
+    return { role: uiRole(account.role), name: account.business?.name || account.name }
+  }, [])
+
+  // If the server cannot be reached the sign-in opens the sample data instead
+  const demo = useCallback((role) => {
+    dispatch({ type: 'demo', role })
+    return { role, demo: true }
+  }, [])
+
+  const signIn = useCallback(async ({ identifier, password, role, remember = true }) => {
+    if (DEMO_ONLY) return demo(role)
+    try {
+      const { token, user } = await api('/auth/login', { method: 'POST', body: { identifier, password }, token: null })
+      if (role === 'admin' && user.role !== 'admin') throw new ApiError(403, 'FORBIDDEN', 'This is not an administrator account')
+      return enter(token, user, remember)
+    } catch (err) {
+      if (err.code !== 'UNREACHABLE') throw err
+      return demo(role)
+    }
+  }, [enter, demo])
+
+  // profile: fields the sign-up route does not take, saved right after
+  const register = useCallback(async (body, profile) => {
+    if (DEMO_ONLY) return demo(uiRole(body.role))
+    try {
+      const { token, user } = await api('/auth/register', { method: 'POST', body, token: null })
+      const saved = profile ? await api('/auth/me', { method: 'PATCH', body: profile, token }).catch(() => null) : null
+      return enter(token, saved?.user ?? user, true)
+    } catch (err) {
+      if (err.code !== 'UNREACHABLE') throw err
+      return demo(uiRole(body.role))
+    }
+  }, [enter, demo])
+
+  // Every change to business data: the server when live, the sample store otherwise
+  const actions = useMemo(() => {
+    const act = async (call, local) => {
+      if (!state.live) { dispatch(local); return true }
+      try {
+        const out = await call()
+        await refresh().catch(() => {})
+        return out ?? true
+      } catch (err) {
+        notify(err.message, 'err')
+        if (err.status === 409) refresh().catch(() => {}) // someone else got there first
+        return null
+      }
+    }
+    const post = (path, body) => api(path, { method: 'POST', body })
+    const patch = (path, body) => api(path, { method: 'PATCH', body })
+    return {
+      createListing: ({ body, local }) => act(async () => {
+        const { listing } = await post('/listings', body)
+        dispatch({ type: 'set', patch: { lastListing: listing.code } })
+      }, { type: 'listing', listing: local }),
+      placeBid: (lid, price, buyer) => act(() => post(`/listings/${lid}/bids`, { bidPrice: price }), { type: 'bid', bid: { lid, price, ...buyer } }),
+      acceptBid: (lid, bidId) => act(() => post(`/listings/${lid}/bids/${bidId}/accept`), { type: 'accept', id: bidId }),
+      advanceOrder: (id) => act(() => patch(`/orders/${id}/advance`), { type: 'advance', id }),
+      addAlert: ({ cid, mid, op, price }) => act(() => post('/alerts', { commodity: cid, mandi: mid, op, price }), { type: 'alert', alert: { cid, mid, op, price } }),
+      setAlerts: async (ids, on) => {
+        if (!state.live) return ids.forEach((id) => dispatch({ type: 'alert', alert: { id, on } }))
+        return act(() => Promise.all(ids.map((id) => patch(`/alerts/${id}`, { on }))))
+      },
+      removeAlert: (id) => act(() => api(`/alerts/${id}`, { method: 'DELETE' }), { type: 'unalert', id }),
+      markRead: (ids) => state.live && ids.length && act(() => Promise.all(ids.map((id) => patch(`/notifications/${id}/read`)))),
+    }
+  }, [state.live, refresh, notify])
+
   const logout = useCallback(() => {
-    dispatch({ type: 'set', patch: { authed: false } })
+    clearToken()
+    dispatch({ type: 'signout' })
     setAskLogout(false)
     setToast({ msg: state.lang === 'hi' ? 'आप लॉग आउट हो गए।' : 'You have been logged out.', tone: 'ok', id: Date.now() })
     location.hash = 'login'
   }, [state.lang])
 
-  return <Ctx.Provider value={{ state, dispatch, t, toast, notify, setToast, toggleTheme, setPalette, setFx, askLogout, setAskLogout, logout }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ state, dispatch, t, toast, notify, setToast, toggleTheme, setPalette, setFx, askLogout, setAskLogout, logout, signIn, register, actions, refresh }}>{children}</Ctx.Provider>
 }
 
 export const useStore = () => useContext(Ctx)

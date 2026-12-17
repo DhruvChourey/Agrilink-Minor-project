@@ -24,8 +24,12 @@ const business = {
   apmcLicence: optional(z.string().trim().max(60)),
 }
 
-// Organisation name of an FPO
-const fpo = z.strictObject({ name: optional(z.string().trim().max(80)) })
+// Organisation details of an FPO
+const fpo = z.strictObject({
+  name: optional(z.string().trim().max(80)),
+  regNo: optional(z.string().trim().max(40)),
+  members: optional(z.coerce.number().int().min(1).max(1_000_000)),
+})
 
 const account = { name: text, phone, password, language: language.optional(), crops: crops.optional() }
 

@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ImagePlus, X, CheckCircle2, ArrowRight, Sparkles } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
 import { COMMODITIES, latest, forecastChange, rankMandis, FORECAST } from '../../lib/data.js'
 import { inr, cx } from '../../lib/format.js'
+import { api } from '../../lib/api.js'
 import { PageHead, Field, Delta } from '../../components/ui.jsx'
 
 const GRADES = [
@@ -12,15 +13,16 @@ const GRADES = [
 ]
 
 export default function NewListing() {
-  const { state, dispatch, t, notify } = useStore()
+  const { state, t, notify, actions } = useStore()
+  const [busy, setBusy] = useState(false)
   const hi = state.lang === 'hi'
-  const [f, setF] = useState({ cid: 'onion', qty: 20, grade: 'A', floor: '', ready: new Date().toISOString().slice(0, 10), pickup: `${state.user.village}, ${state.user.district}`, note: '' })
+  const [f, setF] = useState({ cid: 'onion', qty: 20, grade: 'A', floor: '', ready: new Date().toISOString().slice(0, 10), pickup: [state.user.village, state.user.district].filter(Boolean).join(', '), note: '' })
   const [photos, setPhotos] = useState([])
   const [done, setDone] = useState(null)
   const [touched, setTouched] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? e.target.value : e })
 
-  const adv = useMemo(() => {
+  const local = useMemo(() => {
     const g = GRADES.find((x) => x.id === f.grade).f
     const m = latest(f.cid, 'indore').modal
     const up = forecastChange(f.cid, 'indore')
@@ -28,6 +30,20 @@ export default function NewListing() {
     const hiP = Math.round((m * g * (1 + Math.max(up, 0) / 200 + 0.01)) / 10) * 10
     return { m, up, lo, hi: hiP, best: rankMandis(f.cid, +f.qty || 1)[0] }
   }, [f.cid, f.grade, f.qty])
+
+  // The server's advice replaces the local estimate when it arrives
+  const [advice, setAdvice] = useState(null)
+  const key = `${f.cid}|${f.grade}|${f.qty}`
+  useEffect(() => {
+    if (!state.live || !(+f.qty > 0)) return
+    const id = setTimeout(() => {
+      api(`/listings/advisory?commodity=${f.cid}&grade=${f.grade}&quantity=${+f.qty}`)
+        .then((a) => setAdvice({ key, m: a.modal, up: a.changePct, lo: a.suggestedFloor.min, hi: a.suggestedFloor.max, best: a.bestMandi && { en: a.bestMandi.nameEn, net: a.bestMandi.net } }))
+        .catch((e) => notify(e.message, 'err'))
+    }, 300)
+    return () => clearTimeout(id)
+  }, [key, state.live]) // eslint-disable-line
+  const adv = advice?.key === key ? { ...advice, best: advice.best ?? local.best } : local
 
   const floor = +f.floor || adv.lo
   const errs = {
@@ -42,14 +58,24 @@ export default function NewListing() {
     setPhotos((p) => [...p, ...list.map((x) => ({ name: x.name, url: URL.createObjectURL(x) }))])
   }
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     setTouched(true)
     if (!valid) return notify('Fix the highlighted fields first.', 'err')
     const listing = { cid: f.cid, qty: +f.qty, grade: f.grade, floor, note: f.note || `${GRADES.find((g) => g.id === f.grade).d}`, photos: photos.length }
-    dispatch({ type: 'listing', listing })
+    const [village, ...rest] = f.pickup.split(',')
+    const pickup = { village: village.trim(), district: rest.join(',').trim() || state.user.district }
+    const body = {
+      commodity: f.cid, quantity: +f.qty, grade: f.grade, floorPrice: Math.round(floor), note: listing.note,
+      ...(f.ready && { readyFrom: f.ready }),
+      ...(pickup.village.length > 1 && pickup.district.length > 1 && { pickup }),
+    }
+    setBusy(true)
+    const ok = await actions.createListing({ body, local: listing })
+    setBusy(false)
+    if (!ok) return
     setDone({ ...listing })
-    notify('Listing published. Buyers near you have been notified.', 'sms')
+    notify('Listing published. Buyers can see it in the marketplace now.')
   }
 
   if (done) {
@@ -62,7 +88,7 @@ export default function NewListing() {
           <a href="#listings" className="btn btn-primary">{t('My listings')} <ArrowRight size={16} /></a>
           <button className="btn btn-ghost" onClick={() => { setDone(null); setF({ ...f, floor: '', note: '' }); setPhotos([]); setTouched(false) }}>List another lot</button>
         </div>
-        <p className="mt-6 text-[13px] text-ink-3">Tip: switch to the Buyer role from the top bar to bid on this lot yourself.</p>
+        <p className="mt-6 text-[13px] text-ink-3">{state.live ? 'Tip: sign in as a buyer in a private window to bid on this lot.' : 'Tip: switch to the Buyer role from the top bar to bid on this lot yourself.'}</p>
       </div>
     )
   }
@@ -122,7 +148,7 @@ export default function NewListing() {
           </section>
 
           <section className="card p-5 md:p-6" data-anim>
-            <h2 className="font-semibold">Crop photos <span className="text-ink-3 font-normal text-[14px]">· up to 4</span></h2>
+            <h2 className="font-semibold">Crop photos <span className="text-ink-3 font-normal text-[14px]">· up to 4 · preview only, not uploaded yet</span></h2>
             <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
               {photos.map((p, i) => (
                 <div key={i} className="relative aspect-square rounded-xl overflow-hidden bg-paper border border-line">
@@ -158,7 +184,7 @@ export default function NewListing() {
           <section className="card p-5" data-anim>
             <div className="flex justify-between text-[14px]"><span className="text-ink-2">Lot value at floor</span><span className="num font-semibold">{inr(floor * (+f.qty || 0))}</span></div>
             <div className="flex justify-between text-[14px] mt-2"><span className="text-ink-2">Floor vs today</span><Delta v={((floor - adv.m) / adv.m) * 100} /></div>
-            <button type="submit" className="btn btn-primary w-full mt-5 h-12">Publish listing</button>
+            <button type="submit" className="btn btn-primary w-full mt-5 h-12" disabled={busy}>Publish listing</button>
             <p className="mt-3 text-[12px] text-ink-3 text-center">Buyers can only bid at or above your floor price.</p>
           </section>
         </aside>

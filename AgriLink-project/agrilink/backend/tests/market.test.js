@@ -91,6 +91,42 @@ describe('listings and bids', () => {
   })
 })
 
+describe('blocked users', () => {
+  const setBlocked = (who, blocked) => User.updateOne({ _id: who.user._id }, { blocked })
+  const browse = async () => (await request(app).get('/api/listings')).body.listings
+
+  test('a blocked farmer’s open lot disappears, takes no bids, and comes back', async () => {
+    const code = await newListing()
+
+    await setBlocked(farmer, true)
+    expect(await browse()).toHaveLength(0)
+    expect((await request(app).get(`/api/listings/${code}`)).status).toBe(404)
+    expect((await bid(buyer, code, 1900)).status).toBe(409)
+
+    await setBlocked(farmer, false)
+    expect(await browse()).toHaveLength(1)
+    expect((await bid(buyer, code, 1900)).status).toBe(201)
+  })
+
+  test('a blocked buyer’s bid is not ranked or accepted until unblocked', async () => {
+    const code = await newListing()
+    await bid(buyer, code, 1900)
+    await bid(buyer2, code, 1860)
+    const ownerSees = async () => (await request(app).get(`/api/listings/${code}`).set(farmer.auth)).body.bids.map((b) => b.bidPrice)
+
+    await setBlocked(buyer, true)
+    expect((await browse())[0]).toMatchObject({ bidCount: 1, topBid: 1860 })
+    expect(await ownerSees()).toEqual([1860])
+    expect((await accept(farmer, code, 'BID-3001')).status).toBe(409)
+    expect((await Listing.findOne({ code })).status).toBe('OPEN')
+
+    await setBlocked(buyer, false)
+    expect((await browse())[0]).toMatchObject({ bidCount: 2, topBid: 1900 })
+    expect(await ownerSees()).toEqual([1900, 1860])
+    expect((await accept(farmer, code, 'BID-3001')).status).toBe(201)
+  })
+})
+
 describe('accept and orders', () => {
   test('accept sells the lot, rejects the rest and opens one order; twice is impossible', async () => {
     const code = await newListing()
@@ -137,5 +173,21 @@ describe('accept and orders', () => {
     expect(inbox).toHaveLength(4) // confirmed + three stage changes
     expect((await patch(buyer2, `/api/notifications/${inbox[0]._id}/read`)).status).toBe(404)
     expect((await patch(buyer, `/api/notifications/${inbox[0]._id}/read`)).body.notification.read).toBe(true)
+  })
+})
+
+describe('price snapshot', () => {
+  it('returns history and forecast, leaves out a mandi without prices, and needs a token', async () => {
+    const empty = await Mandi.create({ slug: 'khandwa', nameEn: 'Khandwa', nameHi: 'खंडवा', district: 'Khandwa', location: { coordinates: [76.35, 21.82] } })
+    const res = await request(app).get('/api/prices/snapshot').set(buyer.auth)
+    await empty.deleteOne()
+
+    expect(res.status).toBe(200)
+    expect(res.body.commodities.map((c) => c.slug)).toEqual(['onion'])
+    expect(res.body.mandis.map((m) => m.slug)).toEqual(['indore'])
+    expect(res.body.series).toHaveLength(1)
+    expect(res.body.series[0].history).toHaveLength(3)
+    expect(res.body.series[0].forecast).toHaveLength(7)
+    expect((await request(app).get('/api/prices/snapshot')).status).toBe(401)
   })
 })

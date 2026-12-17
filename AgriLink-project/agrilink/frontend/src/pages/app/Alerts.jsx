@@ -8,16 +8,16 @@ import { NOTE } from '../../components/AppShell.jsx'
 
 
 export default function Alerts() {
-  const { state, dispatch, t, notify } = useStore()
+  const { state, t, notify, actions } = useStore()
   const hi = state.lang === 'hi'
   const [f, setF] = useState({ cid: 'onion', mid: 'indore', op: '>', price: '' })
   const [filter, setFilter] = useState('all')
   const now = latest(f.cid, f.mid).modal
 
-  const add = (e) => {
+  const add = async (e) => {
     e.preventDefault()
     if (!+f.price) return notify('Enter a price for the alert.', 'err')
-    dispatch({ type: 'alert', alert: { ...f, price: +f.price } })
+    if (!(await actions.addAlert({ ...f, price: Math.round(+f.price) }))) return
     notify(`Alert set: ${commodity(f.cid).en} at ${mandi(f.mid).en} ${f.op === '>' ? 'above' : 'below'} ${inr(+f.price)}.`)
     setF({ ...f, price: '' })
   }
@@ -45,6 +45,7 @@ export default function Alerts() {
           <section className="card" data-anim>
             <h2 className="font-semibold px-5 md:px-6 pt-5 pb-2">Your alerts</h2>
             <ul className="divide-y divide-line">
+              {state.alerts.length === 0 && <li className="px-5 md:px-6 py-4 text-[14px] text-ink-2">No alerts yet. Add one above.</li>}
               {state.alerts.map((a) => {
                 const cur = latest(a.cid, a.mid).modal
                 const hit = a.op === '>' ? cur > a.price : cur < a.price
@@ -55,10 +56,10 @@ export default function Alerts() {
                       <div className="text-[13px] text-ink-2">{a.op === '>' ? 'above' : 'below'} <span className="num">{inr(a.price)}</span> · now <span className="num">{inr(cur)}</span></div>
                     </div>
                     {hit && a.on && <Badge tone="haldi">Triggered today</Badge>}
-                    <button role="switch" aria-checked={a.on} aria-label="Alert on" onClick={() => dispatch({ type: 'alert', alert: { id: a.id, on: !a.on } })} className={cx('relative h-6 w-11 rounded-full transition shrink-0', a.on ? 'bg-field' : 'bg-line')}>
+                    <button role="switch" aria-checked={a.on} aria-label="Alert on" onClick={() => actions.setAlerts([a.id], !a.on)} className={cx('relative h-6 w-11 rounded-full transition shrink-0', a.on ? 'bg-field' : 'bg-line')}>
                       <span className={cx('absolute top-1 h-4 w-4 rounded-full bg-[#fff] transition-all', a.on ? 'left-6' : 'left-1')} />
                     </button>
-                    <button onClick={() => dispatch({ type: 'unalert', id: a.id })} className="h-9 w-9 grid place-items-center rounded-full hover:bg-paper text-ink-3" aria-label="Delete alert"><Trash2 size={16} /></button>
+                    <button onClick={() => actions.removeAlert(a.id)} className="h-9 w-9 grid place-items-center rounded-full hover:bg-paper text-ink-3" aria-label="Delete alert"><Trash2 size={16} /></button>
                   </li>
                 )
               })}

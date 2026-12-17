@@ -9,6 +9,8 @@ export const seriesQuery = z.object({ commodity: slug, mandi: slug })
 
 export const historyQuery = seriesQuery.extend({ days: z.coerce.number().int().min(2).max(365).default(60) })
 
+export const snapshotQuery = z.object({ days: z.coerce.number().int().min(2).max(90).default(60) })
+
 export const bestMandiBody = z.strictObject({
   commodity: slug,
   quantity: z.number().positive().max(100000),

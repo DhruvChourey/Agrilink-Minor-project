@@ -164,7 +164,11 @@ export async function listMandis() {
 }
 
 export const createMandi = (body) => createNamed(Mandi, withPoint(body))
-export const updateMandi = (slug, body) => updateBySlug(Mandi, slug, withPoint(body))
+export function updateMandi(slug, body) {
+  // The floor price advice and the dashboard are measured against Indore
+  if (slug === 'indore' && body.active === false) throw new ApiError(409, 'REFERENCE_MANDI', 'Indore is the reference mandi and cannot be paused')
+  return updateBySlug(Mandi, slug, withPoint(body))
+}
 
 export async function listCommodities() {
   const [commodities, indore] = await Promise.all([Commodity.find().sort({ nameEn: 1 }).select('-__v').lean(), Mandi.findOne({ slug: 'indore' })])

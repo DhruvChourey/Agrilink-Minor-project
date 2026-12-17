@@ -77,7 +77,9 @@ describe('register', () => {
     expect(jwt.decode(named.body.token).role).toBe('fpo')
     expect((await login(fpo.phone, fpo.password)).status).toBe(200)
 
-    expect((await register({ ...fpo, phone: '9666666667' })).status).toBe(201)
+    const detailed = await register({ ...fpo, phone: '9666666667', fpo: { name: 'Kisan FPO', regNo: 'U01403MP2021', members: '320' } })
+    expect(detailed.status).toBe(201)
+    expect(detailed.body.user.fpo).toMatchObject({ regNo: 'U01403MP2021', members: 320 })
 
     const blank = await register({ ...fpo, phone: '9666666668', fpo: { name: '' } })
     expect(blank.status).toBe(201)
@@ -85,6 +87,7 @@ describe('register', () => {
   })
 
   test.each([
+    ['an FPO with a member count of zero', { ...fpo, fpo: { members: 0 } }, 'fpo.members'],
     ['an FPO without a village', { ...fpo, village: undefined }, 'village: is required'],
     ['an FPO without a district', { ...fpo, district: undefined }, 'district: is required'],
     ['FPO details on a farmer', { ...farmer, fpo: { name: 'X FPO' } }, 'fpo'],

@@ -5,6 +5,8 @@ import { Logo, Ico } from './ui.jsx'
 import { ThemeToggle, Aurora, Burger } from './chrome.jsx'
 import { useStore } from '../lib/store.jsx'
 import { go } from '../lib/router.js'
+import { isMine } from '../lib/live.js'
+import { HISTORY, shortDate } from '../lib/data.js'
 import { cx } from '../lib/format.js'
 
 const NAV = {
@@ -36,7 +38,7 @@ function Sidebar({ route, onClose }) {
   const navRef = useRef(null)
   const pill = useRef(null)
   const compact = false
-  const myPending = state.bids.filter((b) => b.status === 'PENDING' && state.listings.find((l) => l.id === b.lid && l.farmer === state.user.name)).length
+  const myPending = state.bids.filter((b) => b.status === 'PENDING' && state.listings.find((l) => l.id === b.lid && isMine(l, state.user))).length
 
   // slide the highlight to the active item
   useLayoutEffect(() => {
@@ -80,8 +82,8 @@ function Sidebar({ route, onClose }) {
 
       {!compact && (
         <div className="rounded-2xl bg-white/[0.06] p-4 text-[13px] text-white/70 mb-3">
-          <div className="text-white font-medium mb-1">Demo mode</div>
-          Sample data. Switch role from the top bar to see each side of a trade.
+          <div className="text-white font-medium mb-1">{state.live ? 'Signed in' : 'Demo mode'}</div>
+          {state.live ? 'Live data from your AgriLink server. Log out to use another account.' : 'Sample data. Switch role from the top bar to see each side of a trade.'}
         </div>
       )}
       <div className="border-t border-white/10 pt-3 grid gap-1">
@@ -96,12 +98,39 @@ function Sidebar({ route, onClose }) {
   )
 }
 
+// Placeholder cards while the first load from the server is on its way
+function Loading() {
+  return (
+    <div className="grid gap-5 animate-pulse" aria-busy="true" aria-label="Loading">
+      <div className="h-9 w-64 rounded-xl bg-line" />
+      <div className="grid gap-4 md:grid-cols-3">
+        {[0, 1, 2].map((i) => <div key={i} className="card p-5"><div className="h-3 w-24 rounded bg-line" /><div className="mt-3 h-7 w-32 rounded bg-line" /></div>)}
+      </div>
+      <div className="card p-6"><div className="h-64 rounded-xl bg-line" /></div>
+    </div>
+  )
+}
+
 export default function AppShell({ route, children }) {
-  const { state, dispatch, t, setAskLogout } = useStore()
+  const { state, dispatch, t, setAskLogout, refresh, actions } = useStore()
+  const loading = state.live && !state.ready
   const [menu, setMenu] = useState(null)
   const main = useRef(null)
   const open = !!state.side
   const role = ROLES.find((r) => r.id === state.role)
+  const lastDate = loading ? null : HISTORY.onion?.indore?.at(-1)?.date
+  const shown = state.notifications.slice(0, 6)
+  const unread = shown.filter((n) => n.read === false).map((n) => n.id)
+
+  // Pick up what others have done (bids, order updates) when a screen opens
+  useEffect(() => {
+    if (state.live && state.ready) refresh().catch(() => {})
+  }, [route]) // eslint-disable-line
+
+  const toggleNotes = () => {
+    setMenu(menu === 'n' ? null : 'n')
+    if (menu !== 'n') actions.markRead(unread)
+  }
 
   useEffect(() => {
     if (!matchMedia('(min-width: 1024px)').matches) dispatch({ type: 'set', patch: { side: false } })
@@ -109,7 +138,7 @@ export default function AppShell({ route, children }) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const els = main.current?.querySelectorAll('[data-anim]')
     if (els?.length) gsap.fromTo(els, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, ease: 'power3.out', stagger: 0.045, clearProps: 'transform' })
-  }, [route, state.role])
+  }, [route, state.role, state.ready])
 
   const setOpen = (v) => dispatch({ type: 'set', patch: { side: v } })
   useEffect(() => {
@@ -129,8 +158,10 @@ export default function AppShell({ route, children }) {
 
 
   const switchRole = (id) => {
-    dispatch({ type: 'set', patch: { role: id } })
     setMenu(null)
+    // A real account has one role: changing it means signing in as someone else
+    if (state.live) return id === state.role ? go(HOME[id]) : go('login-' + id)
+    dispatch({ type: 'set', patch: { role: id } })
     go(HOME[id])
   }
 
@@ -150,7 +181,7 @@ export default function AppShell({ route, children }) {
             {!open && <Logo className="hidden sm:flex" />}
             <div className="hidden sm:flex items-center gap-2 text-[13px] text-ink-3">
               <span className="relative flex h-2 w-2"><span className="absolute inset-0 rounded-full bg-up opacity-60 animate-ping" /><span className="relative h-2 w-2 rounded-full bg-up" /></span>
-              Prices synced today 06:00 IST
+              {state.live ? (lastDate ? `Prices up to ${shortDate(lastDate)}` : 'Loading prices…') : 'Prices synced today 06:00 IST'}
             </div>
 
             <div className="ml-auto flex items-center gap-2">
@@ -163,14 +194,15 @@ export default function AppShell({ route, children }) {
               <ThemeToggle />
 
               <div className="relative" data-menu>
-                <button onClick={() => setMenu(menu === 'n' ? null : 'n')} className="relative h-9 w-9 grid place-items-center rounded-full bg-surface border border-line hover:border-ink/20" aria-label="Notifications">
+                <button onClick={toggleNotes} className="relative h-9 w-9 grid place-items-center rounded-full bg-surface border border-line hover:border-ink/20" aria-label="Notifications">
                   <Bell size={16} />
-                  <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-haldi ring-2 ring-surface" />
+                  {(!state.live || unread.length > 0) && <span className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-haldi ring-2 ring-surface" />}
                 </button>
                 {menu === 'n' && (
                   <div className="absolute right-0 mt-2 w-[min(360px,calc(100vw-32px))] card shadow-pop p-2 origin-top-right animate-[pop_.18s_ease-out]">
                     <div className="px-3 py-2 text-[13px] text-ink-3">Notifications · SMS and in-app</div>
-                    {state.notifications.slice(0, 6).map((n) => { const [I, hue] = NOTE[n.kind] || [MessageSquare, 'green']; return (
+                    {shown.length === 0 && <div className="px-3 pb-3 text-[13px] text-ink-2">Nothing yet.</div>}
+                    {shown.map((n) => { const [I, hue] = NOTE[n.kind] || [MessageSquare, 'green']; return (
                       <div key={n.id} className="flex gap-3 px-3 py-2.5 rounded-xl hover:bg-paper">
                         <Ico icon={I} hue={hue} size={15} className="!h-8 !w-8 !rounded-lg" />
                         <div className="text-[13px] leading-snug"><div>{n.text}</div><div className="text-ink-3 mt-0.5">{n.ch} · {n.at}</div></div>
@@ -189,11 +221,11 @@ export default function AppShell({ route, children }) {
                 </button>
                 {menu === 'r' && (
                   <div className="absolute right-0 mt-2 w-[280px] card shadow-pop p-2 origin-top-right animate-[pop_.18s_ease-out]">
-                    <div className="px-3 py-2 text-[13px] text-ink-3">View the prototype as</div>
+                    <div className="px-3 py-2 text-[13px] text-ink-3">{state.live ? 'Switch account' : 'View the prototype as'}</div>
                     {ROLES.map((r) => (
                       <button key={r.id} onClick={() => switchRole(r.id)} className={cx('w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-paper', r.id === state.role && 'bg-paper')}>
                         <span className={cx('h-9 w-9 rounded-xl grid place-items-center', r.id === state.role ? 'bg-field text-haldi' : 'bg-paper text-ink-2 border border-line')}><r.icon size={16} /></span>
-                        <span className="text-[14px] leading-tight"><span className="block font-medium">{r.label}</span><span className="text-ink-3 text-[12px]">{r.name} · {r.sub}</span></span>
+                        <span className="text-[14px] leading-tight"><span className="block font-medium">{r.label}</span><span className="text-ink-3 text-[12px]">{!state.live ? `${r.name} · ${r.sub}` : r.id === state.role ? state.user.displayName : 'Sign in'}</span></span>
                       </button>
                     ))}
                     <button onClick={() => { setMenu(null); setAskLogout(true) }} className="mt-1 w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-[14px] text-down hover:bg-paper border-t border-line"><LogOut size={15} />{t('Log out')}</button>
@@ -204,7 +236,7 @@ export default function AppShell({ route, children }) {
           </div>
         </header>
 
-        <main ref={main} className={cx('px-4 md:px-8 py-8 md:py-10 max-w-[1400px] transition-[margin] duration-500', !open && 'lg:mx-auto')}>{children}</main>
+        <main ref={main} className={cx('px-4 md:px-8 py-8 md:py-10 max-w-[1400px] transition-[margin] duration-500', !open && 'lg:mx-auto')}>{loading ? <Loading /> : children}</main>
       </div>
     </div>
   )

@@ -21,6 +21,11 @@ const notYours = () => new ApiError(403, 'FORBIDDEN', 'This lot is not yours')
 const belowFloor = (floor) => new ApiError(400, 'BID_BELOW_FLOOR', `Bid is below the farmer's floor price of ${inr(floor)}/qtl`)
 const buyerName = (buyer) => buyer.business?.name || buyer.name
 
+// Nothing is changed when a user is blocked: their lots and bids are filtered out when read,
+// so unblocking brings everything back
+const blockedIds = () => User.distinct('_id', { blocked: true })
+const pendingFrom = (buyers) => ({ status: 'PENDING', buyerId: { $in: buyers } })
+
 const POPULATE = [
   { path: 'commodityId', select: 'slug nameEn nameHi' },
   { path: 'farmerId', select: 'name role' }, // never the phone: browsing is public
@@ -92,6 +97,9 @@ export async function listListings(viewer, q) {
   if (q.commodity) filter.commodityId = (await getCommodity(q.commodity))._id
   if (q.grade) filter.grade = q.grade
 
+  const blocked = await blockedIds()
+  if (!q.mine) filter.$nor = [{ status: 'OPEN', farmerId: { $in: blocked } }]
+
   // near is lat,lng; stored points are [lng, lat]
   const origin = q.near ? [q.near[1], q.near[0]] : viewer?.location?.coordinates?.length ? [...viewer.location.coordinates] : null
   if (q.radiusKm) {
@@ -105,7 +113,7 @@ export async function listListings(viewer, q) {
   const listings = await query
 
   const stats = await Bid.aggregate([
-    { $match: { listingId: { $in: listings.map((l) => l._id) }, status: 'PENDING' } },
+    { $match: { listingId: { $in: listings.map((l) => l._id) }, status: 'PENDING', buyerId: { $nin: blocked } } },
     { $group: { _id: '$listingId', count: { $sum: 1 }, top: { $max: '$bidPrice' } } },
   ])
   const bids = new Map(stats.map((s) => [String(s._id), s]))
@@ -126,8 +134,13 @@ export async function listListings(viewer, q) {
 // The owner (and admin) sees every bid, a buyer only their own, others none
 export async function getListing(viewer, ref) {
   const listing = await findByRef(Listing, ref, 'LST')
-  const seesAll = viewer && (viewer.role === 'admin' || isSame(viewer, listing.farmerId))
-  const filter = seesAll ? {} : viewer?.role === 'buyer' ? { buyerId: viewer._id } : null
+  const isAdmin = viewer?.role === 'admin'
+  const blocked = await blockedIds()
+  if (!isAdmin && listing.status === 'OPEN' && blocked.some((id) => isSame(id, listing.farmerId))) {
+    throw new ApiError(404, 'NOT_FOUND', `Listing ${ref} not found`)
+  }
+  const seesAll = viewer && (isAdmin || isSame(viewer, listing.farmerId))
+  const filter = seesAll ? (isAdmin ? {} : { $nor: [pendingFrom(blocked)] }) : viewer?.role === 'buyer' ? { buyerId: viewer._id } : null
   const bids = filter
     ? await Bid.find({ ...filter, listingId: listing._id })
         .sort({ bidPrice: -1 })
@@ -173,6 +186,7 @@ export async function updateListing(user, ref, changes) {
 export async function placeBid(buyer, ref, { bidPrice }) {
   const listing = await findByRef(Listing, ref, 'LST')
   if (isSame(listing.farmerId, buyer)) throw new ApiError(403, 'FORBIDDEN', 'You cannot bid on your own lot')
+  if (await User.exists({ _id: listing.farmerId, blocked: true })) throw notOpen()
 
   let bid
   await withCodeRetry(() =>
@@ -211,7 +225,9 @@ export async function acceptBid(farmer, listingRef, bidRef) {
       const sold = await Listing.findOneAndUpdate({ _id: listing._id, status: 'OPEN' }, { status: 'SOLD' }, { session })
       if (!sold) throw notOpen()
       const bid = await Bid.findOneAndUpdate({ _id: chosen._id, status: 'PENDING' }, { status: 'ACCEPTED' }, { session })
-      if (!bid) throw new ApiError(409, 'BID_NOT_PENDING', 'This bid can no longer be accepted')
+      if (!bid || (await User.exists({ _id: bid.buyerId, blocked: true }).session(session))) {
+        throw new ApiError(409, 'BID_NOT_PENDING', 'This bid can no longer be accepted')
+      }
 
       const rest = { listingId: listing._id, _id: { $ne: bid._id }, status: 'PENDING' }
       others = await Bid.find(rest).session(session).lean()

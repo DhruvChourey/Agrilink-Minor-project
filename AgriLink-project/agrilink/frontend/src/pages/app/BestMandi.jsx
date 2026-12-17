@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Route, Info } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
 import { COMMODITIES, MANDIS, rankMandis, commodity } from '../../lib/data.js'
 import { inr, cx } from '../../lib/format.js'
+import { api } from '../../lib/api.js'
+import { originOf } from '../../lib/live.js'
 import { PageHead, Badge, Segmented } from '../../components/ui.jsx'
 
 const VEHICLES = [
@@ -10,17 +12,35 @@ const VEHICLES = [
   { id: 'ace', label: 'Mini truck', rate: 28 },
   { id: 'truck', label: '407 truck', rate: 35 },
 ]
-const FARM = { lat: 22.99, lng: 76.15 }
+const SAMPLE_FARM = { lat: 22.99, lng: 76.15 }
 
 export default function BestMandi() {
-  const { state, t } = useStore()
+  const { state, t, notify } = useStore()
   const hi = state.lang === 'hi'
   const [cid, setCid] = useState('onion')
   const [qty, setQty] = useState(20)
   const [veh, setVeh] = useState('ace')
   const [when, setWhen] = useState('today')
   const rate = VEHICLES.find((v) => v.id === veh).rate
-  const r = rankMandis(cid, qty, rate, when === 'later')
+  // Live: the server ranks, using road distance from OSRM
+  const [server, setServer] = useState(null)
+  useEffect(() => {
+    if (!state.live) return
+    let stale = false
+    const id = setTimeout(() => {
+      api('/prices/best-mandi', { method: 'POST', body: { commodity: cid, quantity: qty, ratePerKm: rate, useForecast: when === 'later', from: originOf(state.user) } })
+        .then((res) => !stale && setServer(res))
+        .catch((e) => !stale && notify(e.message, 'err'))
+    }, 300)
+    return () => { stale = true; clearTimeout(id) }
+  }, [cid, qty, rate, when, state.live]) // eslint-disable-line
+  const r = !state.live
+    ? rankMandis(cid, qty, rate, when === 'later')
+    : (server?.results ?? []).flatMap((x) => {
+        const m = MANDIS.find((y) => y.id === x.mandi)
+        return m ? [{ ...m, km: x.km, gross: x.gross, transport: x.transport, fees: x.fees, net: x.net }] : []
+      })
+  const FARM = (state.live && server?.from) || SAMPLE_FARM
   const maxG = Math.max(...r.map((x) => x.gross))
   const best = r[0]
   const highestGross = [...r].sort((a, b) => b.gross - a.gross)[0]
@@ -30,6 +50,15 @@ export default function BestMandi() {
   const [minLa, maxLa, minLo, maxLo] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)]
   const P = (la, lo) => [40 + ((lo - minLo) / (maxLo - minLo)) * 420, 30 + ((maxLa - la) / (maxLa - minLa)) * 260]
   const farm = P(FARM.lat, FARM.lng)
+
+  if (!best) {
+    return (
+      <div>
+        <PageHead title={t('Best mandi')} sub="Ranking mandis by what you take home…" />
+        <div className="card p-6 animate-pulse" aria-busy="true"><div className="h-64 rounded-xl bg-line" /></div>
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -111,7 +140,8 @@ export default function BestMandi() {
               Net/qtl = modal − (km × ₹{rate} ÷ {qty} qtl) − 1% fee
             </div>
           </section>
-          <p className="text-[12px] text-ink-3 flex items-start gap-1.5"><Info size={13} className="mt-0.5 shrink-0" />If OSRM times out, the service falls back to Haversine distance × 1.28 so advice never stalls. Distances shown are sample values from Dewas.</p>
+          <p className="text-[12px] text-ink-3 flex items-start gap-1.5"><Info size={13} className="mt-0.5 shrink-0" />If OSRM times out, the service falls back to Haversine distance × 1.28 so advice never stalls.{' '}
+            {!state.live ? 'Distances shown are sample values from Dewas.' : server.results.some((x) => x.distanceSource === 'estimate') ? 'Some distances above are these straight-line estimates.' : 'All distances above are OSRM road distances.'}</p>
         </div>
       </div>
     </div>

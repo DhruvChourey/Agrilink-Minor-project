@@ -28,6 +28,8 @@ npm test        # uses a temporary in-memory MongoDB, not your database
 |---|---|---|---|
 | GET | `/api/commodities` | public | |
 | GET | `/api/mandis` | public | |
+| GET | `/api/model` | public | forecast model name and measured MAPE |
+| GET | `/api/prices/snapshot?days=60` | signed in | history and forecast for every crop and mandi (the frontend loads this) |
 | GET | `/api/prices/latest` | signed in | `commodity` |
 | GET | `/api/prices/history` | signed in | `commodity`, `mandi`, `days?` (default 60) |
 | GET | `/api/prices/forecast` | signed in | `commodity`, `mandi` |
@@ -75,6 +77,10 @@ npm test        # uses a temporary in-memory MongoDB, not your database
 | GET, POST | `/api/admin/commodities` | `{ nameEn, nameHi, category, color? }` |
 | PATCH | `/api/admin/commodities/:slug` | any of the above |
 | POST | `/api/admin/reset-demo` | `{ "confirm": "RESET" }` deletes and reloads all data; off when `NODE_ENV=production` |
+
+**Blocked users:** their open lots are hidden from browsing and take no bids, and their pending
+bids are not shown to farmers, counted or accepted. Nothing is edited, so unblocking restores it
+all. If the lot sells to someone else in the meantime, that bid is closed like any other.
 
 The reported MAPE is measured by replaying `baseline-v0` over the stored prices, 7 days ahead.
 On the seeded data it shows how the method behaves on sample prices, not on real markets.

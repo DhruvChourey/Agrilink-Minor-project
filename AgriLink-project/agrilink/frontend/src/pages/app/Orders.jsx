@@ -6,25 +6,33 @@ import { inr, cx } from '../../lib/format.js'
 import { PageHead, Badge, Empty } from '../../components/ui.jsx'
 
 export default function Orders() {
-  const { state, dispatch, t, notify } = useStore()
+  const { state, t, notify, actions } = useStore()
+  const [busy, setBusy] = useState(false)
   const hi = state.lang === 'hi'
   const orders = state.orders
   const [sel, setSel] = useState(orders[0]?.id)
   const o = orders.find((x) => x.id === sel) || orders[0]
 
-  const sms = o ? [
+  // Only the farmer or FPO of an order moves it on; buyers and admins watch
+  const canAdvance = Boolean(o) && state.role === 'farmer' && o.mine !== false && o.stage < 3
+  const sms = o && state.live ? state.notifications
+    .filter((n) => n.orderId === o.oid && n.ch === 'SMS')
+    .map((n) => ({ to: 'you', text: n.text, at: n.at }))
+    .reverse() : o ? [
     { to: 'Farmer', text: `AgriLink: ${o.id} confirmed. ${o.buyer} buys ${o.qty} qtl ${commodity(o.cid).en} at Rs ${o.price}/qtl. Total Rs ${(o.price * o.qty).toLocaleString('en-IN')}.`, at: dayLabel(o.created) },
     { to: 'Buyer', text: `AgriLink: ${o.id} confirmed with ${o.farmer}. Pickup details shared in app.`, at: dayLabel(o.created) },
     ...(o.stage >= 1 ? [{ to: 'Buyer', text: `AgriLink: ${o.id} dispatched from farm. Vehicle MP09 xx 4412.`, at: dayLabel(o.created + 1) }] : []),
     ...(o.stage >= 3 ? [{ to: 'Farmer', text: `AgriLink: ${o.id} delivered and marked complete. Thank you.`, at: dayLabel(Math.min(0, o.created + 2)) }] : []),
   ] : []
 
-  const advance = () => {
-    dispatch({ type: 'advance', id: o.id })
-    notify(`${o.id} moved to “${STAGES[o.stage + 1]}”. SMS sent.`, 'sms')
+  const advance = async () => {
+    setBusy(true)
+    const ok = await actions.advanceOrder(o.id)
+    setBusy(false)
+    if (ok) notify(`${o.id} moved to “${STAGES[o.stage + 1]}”. SMS sent.`, 'sms')
   }
 
-  if (!o) return (<div><PageHead title={t('Orders')} /><Empty title="No orders yet">Accept a bid on one of your listings to create an order.</Empty></div>)
+  if (!o) return (<div><PageHead title={t('Orders')} /><Empty title="No orders yet">{state.role === 'buyer' ? 'An order appears here when a farmer accepts your bid.' : 'Accept a bid on one of your listings to create an order.'}</Empty></div>)
 
   return (
     <div>
@@ -65,14 +73,14 @@ export default function Orders() {
                     </span>
                     <div className="pt-1">
                       <div className={cx('font-medium', !doneS && 'text-ink-3')}>{s}</div>
-                      <div className="text-[13px] text-ink-3">{doneS ? dayLabel(Math.min(0, o.created + i)) : 'Pending'}</div>
+                      <div className="text-[13px] text-ink-3">{doneS ? o.stageAt?.[i] ?? dayLabel(Math.min(0, o.created + i)) : 'Pending'}</div>
                     </div>
                   </li>
                 )
               })}
             </ol>
-            {o.stage < 3 && <button className="btn btn-primary mt-6" onClick={advance}>Mark as {STAGES[o.stage + 1].toLowerCase()}</button>}
-            <p className="mt-3 text-[12px] text-ink-3">Payments and logistics are outside the pilot scope; status is updated by the parties.</p>
+            {canAdvance && <button className="btn btn-primary mt-6" onClick={advance} disabled={busy}>Mark as {STAGES[o.stage + 1].toLowerCase()}</button>}
+            <p className="mt-3 text-[12px] text-ink-3">Payments and logistics are outside the pilot scope; status is updated by the farmer or FPO.</p>
           </div>
         </section>
 
@@ -85,6 +93,7 @@ export default function Orders() {
                 <div className="text-[12px] font-medium mt-1">AGRLNK</div>
               </div>
               <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
+                {sms.length === 0 && <div className="text-[11px] text-ink-3 text-center">No SMS for this order yet.</div>}
                 {sms.map((m, i) => (
                   <div key={i}>
                     <div className="text-[10px] text-ink-3 text-center mb-1">{m.at} · to {m.to}</div>

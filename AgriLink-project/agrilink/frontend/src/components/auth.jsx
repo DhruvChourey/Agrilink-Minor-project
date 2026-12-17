@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { gsap } from 'gsap'
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff } from 'lucide-react'
 import { Logo } from './ui.jsx'
 import { ThemeToggle, Aurora } from './chrome.jsx'
 import { cx } from '../lib/format.js'
@@ -78,48 +78,30 @@ export function PhoneInput({ value, onChange, error, label = 'Mobile number', au
 
 export const validPhone = (p) => /^[6-9]\d{9}$/.test(p)
 
-export function OtpBoxes({ value, onChange, error, length = 6 }) {
-  const boxes = useRef([])
-  useEffect(() => { setTimeout(() => boxes.current[0]?.focus(), 250) }, [])
-  const set = (i, v) => {
-    const d = v.replace(/\D/g, '')
-    if (d.length > 1) {
-      const arr = d.slice(0, length).split('')
-      onChange([...arr, ...Array(length - arr.length).fill('')])
-      boxes.current[Math.min(arr.length, length - 1)]?.focus()
-      return
-    }
-    const n = [...value]; n[i] = d; onChange(n)
-    if (d && i < length - 1) boxes.current[i + 1]?.focus()
-  }
+export function PasswordInput({ value, onChange, error, label = 'Password', hint, autoComplete = 'current-password' }) {
+  const [show, setShow] = useState(false)
   return (
-    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` }}>
-      {value.map((d, i) => (
-        <input key={i} ref={(el) => (boxes.current[i] = el)} inputMode="numeric" autoComplete="one-time-code" aria-label={`Digit ${i + 1}`} value={d}
-          onChange={(e) => set(i, e.target.value)} onKeyDown={(e) => { if (e.key === 'Backspace' && !d && i) boxes.current[i - 1]?.focus() }}
-          className={cx('h-14 rounded-xl border text-center num text-[22px] outline-none transition focus:border-field focus:ring-4 focus:ring-field/10', error ? 'border-down' : 'border-line', d && 'bg-paper')} />
-      ))}
-    </div>
+    <label className="block">
+      <span className="block text-[14px] font-medium mb-1.5">{label}</span>
+      <div className={cx('flex items-center rounded-xl border bg-surface transition focus-within:ring-4 focus-within:ring-field/10', error ? 'border-down' : 'border-line focus-within:border-field')}>
+        <input id="password" autoFocus type={show ? 'text' : 'password'} autoComplete={autoComplete}
+          className="flex-1 min-w-0 h-12 bg-transparent outline-none pl-3.5 text-[18px]" value={value} onChange={(e) => onChange(e.target.value)} />
+        <button type="button" onClick={() => setShow(!show)} className="mr-1.5 h-8 w-9 grid place-items-center rounded-lg text-ink-3 hover:bg-paper" aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+      </div>
+      {hint && <span className="block mt-1.5 text-[12px] text-ink-3">{hint}</span>}
+    </label>
   )
 }
 
-export function useCountdown(active, from = 30) {
-  const [t, setT] = useState(from)
-  useEffect(() => { if (active) setT(from) }, [active, from])
-  useEffect(() => {
-    if (!active || t <= 0) return
-    const id = setTimeout(() => setT(t - 1), 1000)
-    return () => clearTimeout(id)
-  }, [active, t])
-  return [t, () => setT(from)]
+/* The seeded demo accounts (backend: npm run seed). Remove before any real deployment. */
+export const DEMO_LOGINS = {
+  farmer: { identifier: '9827041234', password: 'farmer123' },
+  buyer: { identifier: '9893012345', password: 'buyer123' },
+  admin: { identifier: 'admin@agrilink.in', password: 'admin123' },
 }
 
-export function Resend({ t, onResend }) {
-  return (
-    <div className="mt-4 text-[14px] text-ink-2">
-      {t > 0 ? <>Resend code in <span className="num">0:{String(t).padStart(2, '0')}</span></> : <button type="button" className="text-field font-medium" onClick={onResend}>Resend code</button>}
-    </div>
-  )
+export function DemoLink({ onClick, disabled, children = 'Use demo account' }) {
+  return <button type="button" onClick={onClick} disabled={disabled} className="mt-4 block text-[14px] text-field font-medium disabled:opacity-50">{children}</button>
 }
 
 export function Choice({ on, onClick, icon: Icon, title, sub }) {
@@ -146,6 +128,3 @@ export function Actions({ onBack, label, busy }) {
 export function ErrorLine({ children }) {
   return children ? <p className="mt-3 text-[14px] text-down" role="alert">{children}</p> : null
 }
-
-/* small fake network delay so buttons show a spinner */
-export const wait = (ms = 650) => new Promise((r) => setTimeout(r, ms))

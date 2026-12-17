@@ -7,19 +7,19 @@ import { ThemeToggle, Aurora } from '../../components/chrome.jsx'
 
 const ROLES = [
   {
-    href: '#login-farmer', icon: Sprout, tag: 'Mobile OTP', tagIcon: Smartphone,
+    href: '#login-farmer', icon: Sprout, tag: 'Mobile + password', tagIcon: Smartphone,
     title: 'Farmer or FPO', hi: 'किसान / एफपीओ',
     body: 'Check mandi prices, get the 7-day forecast and sell your produce to verified buyers.',
     tone: 'bg-field text-white', iconTone: 'bg-haldi text-field', sub: 'text-white/65',
   },
   {
-    href: '#login-buyer', icon: ShoppingBasket, tag: 'Mobile OTP', tagIcon: Smartphone,
+    href: '#login-buyer', icon: ShoppingBasket, tag: 'Mobile + password', tagIcon: Smartphone,
     title: 'Buyer or trader', hi: 'खरीदार / व्यापारी',
     body: 'Source graded lots from farms and FPOs and bid against live mandi benchmarks.',
     tone: 'bg-wheat text-field-800', iconTone: 'bg-field-800 text-haldi', sub: 'text-field-800/70',
   },
   {
-    href: '#login-admin', icon: ShieldCheck, tag: 'Email + 2-step code', tagIcon: Mail,
+    href: '#login-admin', icon: ShieldCheck, tag: 'Email + password', tagIcon: Mail,
     title: 'Administrator', hi: 'एडमिन',
     body: 'Manage mandis and crops, watch data sync and forecast accuracy, review trades.',
     tone: 'bg-[#141A16] text-white', iconTone: 'bg-white/10 text-haldi', sub: 'text-white/60',

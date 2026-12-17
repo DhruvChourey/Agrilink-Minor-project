@@ -37,7 +37,7 @@ export function LogoutDialog() {
   const hi = state.lang === 'hi'
   return (
     <Modal open={askLogout} onClose={() => setAskLogout(false)} title={hi ? 'लॉग आउट करें?' : 'Log out of AgriLink?'} width={420}>
-      <p className="text-ink-2">{hi ? 'आपकी लिस्टिंग और बोलियाँ सुरक्षित रहेंगी। दोबारा OTP से साइन इन करें।' : 'Your listings, bids and alerts stay saved. You can sign back in any time with your phone or work email.'}</p>
+      <p className="text-ink-2">{hi ? 'आपकी लिस्टिंग और बोलियाँ सुरक्षित रहेंगी। दोबारा पासवर्ड से साइन इन करें।' : 'Your listings, bids and alerts stay saved. You can sign back in any time with your phone or work email.'}</p>
       <div className="mt-6 flex gap-2 justify-end">
         <button className="btn btn-ghost" onClick={() => setAskLogout(false)}>{hi ? 'रद्द करें' : 'Stay signed in'}</button>
         <button className="btn bg-down text-white hover:opacity-90" onClick={logout}><LogOut size={16} />{hi ? 'लॉग आउट' : 'Log out'}</button>

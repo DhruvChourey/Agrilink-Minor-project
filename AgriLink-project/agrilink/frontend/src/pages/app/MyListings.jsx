@@ -2,15 +2,17 @@ import { useState } from 'react'
 import { PlusSquare, Gavel, Check, MessageSquare } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
 import { commodity, latest } from '../../lib/data.js'
+import { isMine } from '../../lib/live.js'
 import { inr, cx, pct } from '../../lib/format.js'
 import { PageHead, Badge, Segmented, Empty } from '../../components/ui.jsx'
 import Modal from '../../components/Modal.jsx'
 
 export default function MyListings() {
-  const { state, dispatch, t, notify } = useStore()
+  const { state, t, notify, actions } = useStore()
+  const [busy, setBusy] = useState(false)
   const hi = state.lang === 'hi'
   const [tab, setTab] = useState('OPEN')
-  const mine = state.listings.filter((l) => l.farmer === state.user.name)
+  const mine = state.listings.filter((l) => isMine(l, state.user))
   const shown = mine.filter((l) => tab === 'ALL' || l.status === tab)
   const [sel, setSel] = useState(() => shown[0]?.id)
   const [confirm, setConfirm] = useState(null)
@@ -18,8 +20,11 @@ export default function MyListings() {
   const bids = cur ? state.bids.filter((b) => b.lid === cur.id).sort((a, b) => b.price - a.price) : []
   const bench = cur ? latest(cur.cid, 'indore').modal : 0
 
-  const accept = () => {
-    dispatch({ type: 'accept', id: confirm.id })
+  const accept = async () => {
+    setBusy(true)
+    const ok = await actions.acceptBid(cur.id, confirm.id)
+    setBusy(false)
+    if (!ok) return setConfirm(null)
     notify(`Order confirmed with ${confirm.buyer} at ${inr(confirm.price)}/qtl. SMS sent to both of you.`, 'sms')
     setConfirm(null)
   }
@@ -71,7 +76,7 @@ export default function MyListings() {
 
               <div className="p-5 md:p-6">
                 <h3 className="font-semibold flex items-center gap-2 mb-4"><Gavel size={16} />Bids · highest first</h3>
-                {bids.length === 0 ? <p className="text-ink-2 text-[14px]">No bids yet. Buyers near {cur.village.split(',')[1] || 'you'} were notified when you published.</p> : (
+                {bids.length === 0 ? <p className="text-ink-2 text-[14px]">No bids yet. Buyers can see this lot in the marketplace.</p> : (
                   <ul className="grid gap-2.5">
                     {bids.map((b, i) => {
                       const vs = ((b.price - bench) / bench) * 100
@@ -79,7 +84,7 @@ export default function MyListings() {
                         <li key={b.id} className={cx('rounded-xl border p-4 flex flex-wrap items-center gap-4 justify-between', b.status === 'ACCEPTED' ? 'border-up/40 bg-up/5' : b.status === 'REJECTED' ? 'border-line opacity-55' : i === 0 ? 'border-haldi bg-haldi-100/40' : 'border-line')}>
                           <div className="min-w-[180px]">
                             <div className="font-medium">{b.buyer}</div>
-                            <div className="text-[13px] text-ink-3">{b.city} · {b.at} · verified by OTP</div>
+                            <div className="text-[13px] text-ink-3">{b.city} · {b.at}</div>
                           </div>
                           <div className="flex items-center gap-5">
                             <div className="text-right">
@@ -118,7 +123,7 @@ export default function MyListings() {
             <p className="mt-4 text-[14px] text-ink-2 flex gap-2"><MessageSquare size={16} className="mt-0.5 shrink-0 text-field" />The lot closes, other bids are declined, and both of you get an SMS with the order number.</p>
             <div className="mt-6 flex gap-2 justify-end">
               <button className="btn btn-ghost" onClick={() => setConfirm(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={accept}>Confirm order</button>
+              <button className="btn btn-primary" onClick={accept} disabled={busy}>Confirm order</button>
             </div>
           </div>
         )}

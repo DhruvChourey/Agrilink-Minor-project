@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect } from 'react'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { useRoute } from './lib/router.js'
+import { useRoute, go } from './lib/router.js'
+import { DEMO_ONLY } from './lib/api.js'
 import { useStore } from './lib/store.jsx'
 import Landing from './pages/Landing.jsx'
 import Platform from './pages/Platform.jsx'
@@ -31,6 +32,22 @@ const APP = {
   listings: MyListings, market: Market, orders: Orders, alerts: Alerts, admin: Admin,
 }
 
+// Which app screens each signed-in role can open
+const HOME = { farmer: 'dashboard', buyer: 'market', admin: 'admin' }
+const ALLOWED = {
+  farmer: ['dashboard', 'prices', 'best-mandi', 'new-listing', 'listings', 'orders', 'alerts'],
+  buyer: ['market', 'orders', 'prices', 'best-mandi', 'alerts'],
+  admin: ['admin', 'prices', 'market', 'orders'],
+}
+const LOGIN_FOR = { admin: 'login-admin', market: 'login-buyer' }
+
+// The sample-data fallback keeps every screen open
+function redirectFor(route, state) {
+  if (!APP[route] || DEMO_ONLY || state.demo) return null
+  if (!state.authed) return LOGIN_FOR[route] ?? 'login'
+  return state.live && state.ready && !ALLOWED[state.role].includes(route) ? HOME[state.role] : null
+}
+
 const kindOf = (r) => (APP[r] ? 'app' : r.startsWith('login') ? 'auth' : 'site')
 
 export default function App() {
@@ -55,6 +72,11 @@ export default function App() {
     return () => removeEventListener('pointermove', move)
   }, [])
 
+  useEffect(() => {
+    const target = redirectFor(location.hash.replace('#', '').split('?')[0], state)
+    if (target) go(target)
+  }, [route, state.authed, state.role, state.live, state.ready, state.demo]) // eslint-disable-line
+
   useLayoutEffect(() => {
     window.scrollTo(0, 0)
   }, [route])
@@ -67,7 +89,7 @@ export default function App() {
   let page
   if (APP[route]) {
     const Page = APP[route]
-    page = <AppShell route={route}><Page key={route + state.role} /></AppShell>
+    page = redirectFor(route, state) ? null : <AppShell route={route}><Page key={route + state.role} /></AppShell>
   } else if (route === 'platform') page = <Platform />
   else if (route === 'login') page = <LoginChooser />
   else if (route === 'login-farmer') page = <FarmerLogin />

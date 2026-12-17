@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ArrowRight, PlusSquare, MessageSquare, Gavel, TrendingUp, LineChart, Truck, Package, Info, MapPin, Wallet } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
-import { COMMODITIES, HISTORY, latest, change, forecastChange, rankMandis, FORECAST, commodity, MODEL } from '../../lib/data.js'
+import { COMMODITIES, HISTORY, latest, change, forecastChange, rankMandis, FORECAST, commodity, MODEL_LABEL } from '../../lib/data.js'
+import { isMine } from '../../lib/live.js'
 import { inr, cx } from '../../lib/format.js'
 import { Delta, Badge, Spark, Segmented, CountUp, Ico } from '../../components/ui.jsx'
 import { NOTE } from '../../components/AppShell.jsx'
@@ -11,16 +12,19 @@ import { PriceChart } from '../../components/PriceChart.jsx'
 const TINT = { haldi: 'bg-gradient-to-br from-haldi-100 to-transparent', green: 'bg-gradient-to-br from-leaf-soft to-transparent', clay: 'bg-gradient-to-br from-clay-soft to-transparent', sky: 'bg-gradient-to-br from-sky-soft to-transparent' }
 
 export default function Dashboard() {
-  const { state, t } = useStore()
+  const { state, t, actions } = useStore()
   const [cid, setCid] = useState('onion')
-  const [sms, setSms] = useState(true)
+  const [demoSms, setSms] = useState(true)
+  // Live: the switch pauses or resumes all of this person's alerts
+  const sms = state.live ? state.alerts.some((a) => a.on) : demoSms
+  const toggleSms = () => (state.live ? actions.setAlerts(state.alerts.map((a) => a.id), !sms) : setSms(!sms))
   const hi = state.lang === 'hi'
   const c = commodity(cid)
   const now = latest(cid, 'indore')
   const fch = forecastChange(cid, 'indore')
   const hold = fch > 3
   const ranked = rankMandis(cid, 20)
-  const myLots = state.listings.filter((l) => l.farmer === state.user.name)
+  const myLots = state.listings.filter((l) => isMine(l, state.user))
   const openBids = state.bids.filter((b) => b.status === 'PENDING' && myLots.some((l) => l.id === b.lid))
   const bestBid = openBids.reduce((m, b) => Math.max(m, b.price), 0)
   const hour = new Date().getHours()
@@ -52,7 +56,7 @@ export default function Dashboard() {
           [MapPin, 'haldi', 'Best net today', inr(ranked[0].net), `${hi ? ranked[0].hi : ranked[0].en} · 20 qtl`],
           [TrendingUp, fch >= 0 ? 'green' : 'clay', '7-day outlook', (fch >= 0 ? '+' : '') + fch.toFixed(1) + '%', hi ? c.hi : c.en],
           [Gavel, 'sky', t('Open bids'), String(openBids.length), bestBid ? `best ${inr(bestBid)}` : 'none yet'],
-          [Wallet, 'clay', 'Sold this month', inr(state.orders.filter((o) => o.farmer === state.user.name).reduce((s, o) => s + o.price * o.qty, 0)), `${state.orders.filter((o) => o.farmer === state.user.name).length} orders`],
+          [Wallet, 'clay', state.live ? 'Order value' : 'Sold this month', inr(state.orders.filter((o) => isMine(o, state.user)).reduce((s, o) => s + o.price * o.qty, 0)), `${state.orders.filter((o) => isMine(o, state.user)).length} orders`],
         ].map(([I, hue, l, v, s]) => (
           <div key={l} className={cx('card lift p-4 flex items-center gap-3.5 overflow-hidden', TINT[hue])} data-anim>
             <Ico icon={I} hue={hue} size={17} className="!h-11 !w-11 !rounded-2xl" />
@@ -85,7 +89,7 @@ export default function Dashboard() {
           <div className="mt-6"><PriceChart cid={cid} mid="indore" days={30} height={340} /></div>
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-ink-3">
             <span className="flex items-center gap-1.5"><i className="w-4 h-0.5 bg-field inline-block" />Last 30 days</span>
-            <span className="flex items-center gap-1.5"><i className="w-4 h-0.5 bg-haldi-600 inline-block" />Forecast · {MODEL.name}</span>
+            <span className="flex items-center gap-1.5"><i className="w-4 h-0.5 bg-haldi-600 inline-block" />Forecast · {MODEL_LABEL}</span>
             <span className="flex items-center gap-1.5"><i className="w-4 h-2 bg-haldi/25 inline-block" />Likely range</span>
           </div>
         </section>
@@ -115,7 +119,7 @@ export default function Dashboard() {
                 <div className="font-medium flex items-center gap-2"><MessageSquare size={16} className="text-field" />{t('SMS price alerts')}</div>
                 <div className="text-[13px] text-ink-3 mt-0.5">to {state.user.phone}</div>
               </div>
-              <button role="switch" aria-checked={sms} onClick={() => setSms(!sms)} className={cx('relative h-7 w-12 rounded-full transition', sms ? 'bg-field' : 'bg-line')}>
+              <button role="switch" aria-checked={sms} onClick={toggleSms} className={cx('relative h-7 w-12 rounded-full transition', sms ? 'bg-field' : 'bg-line')}>
                 <span className={cx('absolute top-1 h-5 w-5 rounded-full bg-[#fff] shadow transition-all', sms ? 'left-6' : 'left-1')} />
               </button>
             </div>
@@ -164,7 +168,7 @@ export default function Dashboard() {
       <section className="mt-5" data-anim>
         <h2 className="font-semibold mb-3">{t('Your crops')}</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {state.user.crops.map((id) => { const x = commodity(id); return (
+          {state.user.crops.filter((id) => commodity(id)).map((id) => { const x = commodity(id); return (
             <button key={id} onClick={() => { setCid(id); scrollTo({ top: 0, behavior: 'smooth' }) }} className="card lift p-5 text-left">
               <div className="flex items-center justify-between"><span className="font-medium">{hi ? x.hi : x.en}</span><Delta v={change(id, 'indore')} /></div>
               <div className="mt-3 flex items-end justify-between">
@@ -175,7 +179,7 @@ export default function Dashboard() {
           ) })}
         </div>
       </section>
-      <p className="mt-6 text-[12px] text-ink-3 flex items-center gap-1.5"><Info size={13} />Prototype with sample prices. In production these come from data.gov.in (Agmarknet) and the FastAPI forecast service.</p>
+      <p className="mt-6 text-[12px] text-ink-3 flex items-center gap-1.5"><Info size={13} />{state.live ? 'Prices come from your AgriLink server (sample data until data.gov.in is connected).' : 'Demo mode with sample prices.'} Forecast: {MODEL_LABEL}.</p>
     </div>
   )
 }

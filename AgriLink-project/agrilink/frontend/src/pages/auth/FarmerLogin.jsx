@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, Sprout, Users, MessageSquare } from 'lucide-react'
 import FieldScene from '../../three/FieldScene.jsx'
 import { Logo } from '../../components/ui.jsx'
-import { AuthLayout, ModeTabs, Steps, StepPanel, PhoneInput, validPhone, OtpBoxes, useCountdown, Resend, Choice, Actions, ErrorLine, wait } from '../../components/auth.jsx'
+import { AuthLayout, ModeTabs, Steps, StepPanel, PhoneInput, validPhone, PasswordInput, DemoLink, DEMO_LOGINS, Choice, Actions, ErrorLine } from '../../components/auth.jsx'
 import { useStore } from '../../lib/store.jsx'
 import { go } from '../../lib/router.js'
 import { COMMODITIES, MANDIS } from '../../lib/data.js'
@@ -11,74 +11,77 @@ import { cx } from '../../lib/format.js'
 const T = {
   en: {
     signin: 'Sign in', register: 'Create account', h1: 'Farmer sign in', h1r: 'Join AgriLink as a farmer',
-    sub: "We'll text a 6-digit code to your phone. No password needed.", phone: 'Mobile number', send: 'Send OTP',
-    otpH: 'Enter the code', sentTo: 'Sent to', change: 'change', verify: 'Verify',
+    sub: 'Sign in with your mobile number and password.', subR: 'Start with your mobile number. You will sign in with it.', phone: 'Mobile number', send: 'Continue',
+    pwH: 'Enter your password', newPwH: 'Create a password', pw: 'Password', pwHint: 'At least 6 characters', forNum: 'For', change: 'change', verify: 'Sign in', demoLink: 'Use demo account',
     who: 'Are you signing up for yourself or an FPO?', self: 'Individual farmer', selfSub: 'I grow and sell my own produce',
     fpo: 'Farmer Producer Organisation', fpoSub: 'I list produce for our members', lang: 'Language for the app and SMS',
     profH: 'Your farm', name: 'Your name', fpoName: 'FPO name', reg: 'FPO registration no.', members: 'Members',
     district: 'District', village: 'Village', crops: 'Crops you grow', cont: 'Continue', finish: 'Go to my dashboard',
-    errPhone: 'Enter a valid 10-digit mobile number', errOtp: 'Enter all 6 digits', errName: 'Please enter a name',
-    steps: ['Mobile', 'OTP', 'Type', 'Farm'], demo: 'Demo: any 6 digits work.',
+    errPhone: 'Enter a valid 10-digit mobile number', errPw: 'Use at least 6 characters', errNoPw: 'Enter your password', errName: 'Please enter a name', errVill: 'Please enter your village',
+    steps: ['Mobile', 'Password', 'Type', 'Farm'],
   },
   hi: {
     signin: 'साइन इन', register: 'नया खाता', h1: 'किसान साइन इन', h1r: 'किसान के रूप में जुड़ें',
-    sub: 'हम आपके फ़ोन पर 6 अंकों का कोड भेजेंगे। पासवर्ड की ज़रूरत नहीं।', phone: 'मोबाइल नंबर', send: 'OTP भेजें',
-    otpH: 'कोड डालें', sentTo: 'भेजा गया', change: 'बदलें', verify: 'पुष्टि करें',
+    sub: 'अपने मोबाइल नंबर और पासवर्ड से साइन इन करें।', subR: 'अपने मोबाइल नंबर से शुरू करें। इसी से साइन इन होगा।', phone: 'मोबाइल नंबर', send: 'आगे बढ़ें',
+    pwH: 'पासवर्ड डालें', newPwH: 'पासवर्ड बनाएं', pw: 'पासवर्ड', pwHint: 'कम से कम 6 अक्षर', forNum: 'नंबर', change: 'बदलें', verify: 'साइन इन', demoLink: 'डेमो खाता इस्तेमाल करें',
     who: 'आप खुद के लिए जुड़ रहे हैं या एफपीओ के लिए?', self: 'व्यक्तिगत किसान', selfSub: 'मैं अपनी उपज खुद बेचता हूँ',
     fpo: 'किसान उत्पादक संगठन (FPO)', fpoSub: 'मैं सदस्यों की उपज लिस्ट करता हूँ', lang: 'ऐप और SMS की भाषा',
     profH: 'आपका खेत', name: 'आपका नाम', fpoName: 'FPO का नाम', reg: 'FPO पंजीकरण संख्या', members: 'सदस्य',
     district: 'ज़िला', village: 'गाँव', crops: 'आपकी फसलें', cont: 'आगे बढ़ें', finish: 'डैशबोर्ड पर जाएं',
-    errPhone: 'सही 10 अंकों का मोबाइल नंबर डालें', errOtp: 'सभी 6 अंक डालें', errName: 'कृपया नाम डालें',
-    steps: ['मोबाइल', 'OTP', 'प्रकार', 'खेत'], demo: 'डेमो: कोई भी 6 अंक चलेंगे।',
+    errPhone: 'सही 10 अंकों का मोबाइल नंबर डालें', errPw: 'कम से कम 6 अक्षर रखें', errNoPw: 'पासवर्ड डालें', errName: 'कृपया नाम डालें', errVill: 'कृपया गाँव का नाम डालें',
+    steps: ['मोबाइल', 'पासवर्ड', 'प्रकार', 'खेत'],
   },
 }
 
 export default function FarmerLogin() {
-  const { state, dispatch, notify } = useStore()
+  const { state, dispatch, notify, signIn, register } = useStore()
   const [lang, setLang] = useState(state.lang)
   const t = T[lang]
   const [mode, setMode] = useState('signin')
   const [step, setStep] = useState(0)
   const [phone, setPhone] = useState('')
-  const [otp, setOtp] = useState(Array(6).fill(''))
+  const [password, setPassword] = useState('')
   const [kind, setKind] = useState('self')
   const [p, setP] = useState({ name: '', fpo: '', reg: '', members: '', district: 'Dewas', village: '', crops: ['onion', 'wheat'] })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const [timer, resetTimer] = useCountdown(step === 1)
   const steps = mode === 'signin' ? t.steps.slice(0, 2) : t.steps
 
   const switchMode = (m) => { setMode(m); setStep(0); setErr('') }
 
-  const finish = (patch) => {
-    dispatch({ type: 'set', patch: { authed: true, role: 'farmer', lang, ...patch } })
-    notify(lang === 'hi' ? 'स्वागत है! आप साइन इन हो गए।' : 'Signed in. Welcome to AgriLink.')
-    go('dashboard')
+  const finish = (who) => {
+    dispatch({ type: 'set', patch: { lang } })
+    if (who.demo) notify('Server not reachable. Showing sample data (demo mode).', 'err')
+    else notify(lang === 'hi' ? 'स्वागत है! आप साइन इन हो गए।' : `Signed in as ${who.name}.`)
+    go({ buyer: 'market', admin: 'admin' }[who.role] ?? 'dashboard')
   }
+
+  const run = async (call) => {
+    setErr('')
+    setBusy(true)
+    try { finish(await call()) } catch (e) { setErr(e.message) } finally { setBusy(false) }
+  }
+  const useDemo = () => run(() => signIn({ ...DEMO_LOGINS.farmer, role: 'farmer' }))
 
   const next = async (e) => {
     e.preventDefault()
     setErr('')
     if (step === 0) {
       if (!validPhone(phone)) return setErr(t.errPhone)
-      setBusy(true); await wait(); setBusy(false)
-      setOtp(Array(6).fill('')); resetTimer()
-      notify(`OTP sent to +91 ${phone.slice(0, 5)} ${phone.slice(5)}`, 'sms')
       return setStep(1)
     }
     if (step === 1) {
-      if (otp.join('').length !== 6) return setErr(t.errOtp)
-      setBusy(true); await wait(); setBusy(false)
-      if (mode === 'signin') return finish({ user: { ...state.user, phone: `${phone.slice(0, 5)} ${phone.slice(5, 7)}xxx` } })
-      return setStep(2)
+      if (mode === 'signin') return password ? run(() => signIn({ identifier: phone, password, role: 'farmer' })) : setErr(t.errNoPw)
+      return password.length < 6 ? setErr(t.errPw) : setStep(2)
     }
     if (step === 2) return setStep(3)
-    if (step === 3) {
-      const name = kind === 'fpo' ? p.fpo : p.name
-      if (!name.trim()) return setErr(t.errName)
-      setBusy(true); await wait(); setBusy(false)
-      finish({ user: { ...state.user, name: name.trim(), district: p.district, village: p.village || state.user.village, crops: p.crops.length ? p.crops : ['onion'], phone: `${phone.slice(0, 5)} ${phone.slice(5, 7)}xxx` } })
-    }
+    const name = (kind === 'fpo' ? p.fpo : p.name).trim()
+    if (name.length < 2) return setErr(t.errName)
+    if (p.village.trim().length < 2) return setErr(t.errVill)
+    run(() => register({
+      role: kind === 'fpo' ? 'fpo' : 'farmer', name, phone, password, village: p.village.trim(), district: p.district, crops: p.crops, language: lang,
+      ...(kind === 'fpo' && { fpo: { name, regNo: p.reg, members: p.members } }),
+    }))
   }
 
   const aside = (
@@ -91,7 +94,7 @@ export default function FarmerLogin() {
           <p className="hi text-haldi text-[15px] mb-3">किसानों के लिए</p>
           <h2 className="text-[44px] font-semibold tracking-[-0.04em] leading-[1.02] max-w-[14ch]">Know your price before you load the trolley.</h2>
           <ul className="mt-6 space-y-2.5 text-white/75 text-[15px]">
-            {['Today\'s rate in 8 mandis near you', '7-day forecast: hold or sell', 'Bids from verified buyers by SMS'].map((x) => <li key={x} className="flex gap-2.5"><Check size={17} className="text-haldi mt-0.5" />{x}</li>)}
+            {['Today\'s rate in 8 mandis near you', '7-day forecast: hold or sell', 'Bids from buyers, with SMS updates'].map((x) => <li key={x} className="flex gap-2.5"><Check size={17} className="text-haldi mt-0.5" />{x}</li>)}
           </ul>
           <div className="mt-8 inline-flex items-center gap-3 rounded-2xl bg-white/[0.07] backdrop-blur border border-white/10 px-4 py-3">
             <MessageSquare size={18} className="text-haldi" />
@@ -121,16 +124,14 @@ export default function FarmerLogin() {
           <StepPanel k={mode + step}>
             {step === 0 && (<>
               <h1 className="text-[30px] font-semibold tracking-[-0.035em] leading-tight">{mode === 'signin' ? t.h1 : t.h1r}</h1>
-              <p className="mt-2 text-ink-2">{t.sub}</p>
+              <p className="mt-2 text-ink-2">{mode === 'signin' ? t.sub : t.subR}</p>
               <div className="mt-8"><PhoneInput value={phone} onChange={setPhone} error={err} label={t.phone} /></div>
             </>)}
 
             {step === 1 && (<>
-              <h1 className="text-[30px] font-semibold tracking-[-0.035em]">{t.otpH}</h1>
-              <p className="mt-2 text-ink-2">{t.sentTo} <span className="num text-ink">+91 {phone.slice(0, 5)} {phone.slice(5)}</span> · <button type="button" className="text-field font-medium" onClick={() => setStep(0)}>{t.change}</button></p>
-              <div className="mt-8"><OtpBoxes value={otp} onChange={setOtp} error={err} /></div>
-              <Resend t={timer} onResend={() => { resetTimer(); notify('A new OTP has been sent.', 'sms') }} />
-              <p className="mt-1 text-[12px] text-ink-3">{t.demo}</p>
+              <h1 className="text-[30px] font-semibold tracking-[-0.035em]">{mode === 'signin' ? t.pwH : t.newPwH}</h1>
+              <p className="mt-2 text-ink-2">{t.forNum} <span className="num text-ink">+91 {phone.slice(0, 5)} {phone.slice(5)}</span> · <button type="button" className="text-field font-medium" onClick={() => setStep(0)}>{t.change}</button></p>
+              <div className="mt-8"><PasswordInput value={password} onChange={setPassword} error={err} label={t.pw} hint={mode === 'register' ? t.pwHint : undefined} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} /></div>
             </>)}
 
             {step === 2 && (<>
@@ -180,7 +181,8 @@ export default function FarmerLogin() {
 
           <ErrorLine>{err}</ErrorLine>
           <Actions busy={busy} onBack={step > 0 ? () => { setErr(''); setStep(step - 1) } : null}
-            label={step === 0 ? t.send : step === 1 ? t.verify : step === 2 ? t.cont : t.finish} />
+            label={step === 0 ? t.send : step === 1 ? (mode === 'signin' ? t.verify : t.cont) : step === 2 ? t.cont : t.finish} />
+          {mode === 'signin' && <DemoLink onClick={useDemo} disabled={busy}>{t.demoLink}</DemoLink>}
         </form>
 
         <p className="mt-8 text-[13px] text-ink-3">Buying produce? <a href="#login-buyer" className="text-field font-medium">Buyer sign in</a></p>

@@ -3,13 +3,13 @@ import { gsap } from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { ArrowRight } from 'lucide-react'
 import { SiteNav, SiteFooter, useLenis } from '../components/Site.jsx'
-import { MODEL } from '../lib/data.js'
+import { useModelInfo } from '../lib/useModel.js'
 
 const NODES = [
   { id: 'client', x: 40, y: 150, w: 170, h: 74, t: 'React client', s: 'Tailwind · Chart.js · हिं/EN', dark: true },
   { id: 'api', x: 300, y: 150, w: 190, h: 74, t: 'Node.js + Express', s: 'JWT · RBAC · node-cron', dark: true },
   { id: 'db', x: 590, y: 40, w: 170, h: 74, t: 'MongoDB Atlas', s: '9 collections' },
-  { id: 'ml', x: 590, y: 150, w: 170, h: 74, t: 'FastAPI ML', s: 'XGBoost + LSTM', accent: true },
+  { id: 'ml', x: 590, y: 150, w: 170, h: 74, t: 'FastAPI ML', s: 'planned · XGBoost + LSTM', accent: true },
   { id: 'sms', x: 590, y: 260, w: 170, h: 74, t: 'SMS gateway', s: 'bids · alerts · orders' },
   { id: 'gov', x: 850, y: 90, w: 170, h: 74, t: 'data.gov.in', s: 'Agmarknet prices' },
   { id: 'osrm', x: 850, y: 210, w: 170, h: 74, t: 'OSRM', s: 'road distance' },
@@ -22,9 +22,9 @@ const COLLECTIONS = [
   ['bids', 'bidPrice ≥ floorPrice, state'], ['orders', 'final price, total, delivery stage'], ['notifications', 'SMS and in-app audit log'],
 ]
 const API = [
-  ['POST', '/api/auth/verify-otp', 'Public', 'Verify OTP, issue JWT with userId and role'],
+  ['POST', '/api/auth/login', 'Public', 'Check password, issue JWT with userId and role'],
   ['GET', '/api/prices/latest', 'All roles', 'Latest min, max, modal per mandi'],
-  ['GET', '/api/prices/forecast', 'All roles', '7-day ensemble forecast and trend'],
+  ['GET', '/api/prices/forecast', 'All roles', '7-day forecast (baseline-v0) and trend'],
   ['POST', '/api/listings', 'Farmer', 'Create a lot with floor price advisory'],
   ['GET', '/api/listings', 'All roles', 'Filter open lots by crop, grade, radius'],
   ['POST', '/api/listings/:id/bids', 'Buyer', 'Reject if bid < floor (HTTP 400); SMS farmer'],
@@ -38,6 +38,8 @@ const PLAN = [
 
 export default function Platform() {
   useLenis()
+  const model = useModelInfo()
+  const percent = (v) => (v == null ? '—' : v + '%')
   const root = useRef(null)
   useGSAP(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -63,7 +65,7 @@ export default function Platform() {
             <span className="split-line pl-line"><span>A MERN app with a</span></span>
             <span className="split-line pl-line"><span>separate forecasting brain.</span></span>
           </h1>
-          <p className="mt-6 max-w-[56ch] text-white/70 text-[17px]">The marketplace runs on React, Express and MongoDB. Price forecasting and mandi ranking live in a Python FastAPI service, so heavy model work never blocks a bid.</p>
+          <p className="mt-6 max-w-[56ch] text-white/70 text-[17px]">The marketplace runs on React, Express and MongoDB. Price forecasting and mandi ranking will move to a Python FastAPI service, so heavy model work never blocks a bid. Today the Node server does both, with a placeholder forecast.</p>
         </div>
 
         <div className="wrap mt-16 arch">
@@ -98,10 +100,10 @@ export default function Platform() {
         <div className="wrap grid gap-14 lg:grid-cols-2">
           <div data-reveal>
             <p className="text-[15px] text-ink-3 mb-3">Forecasting</p>
-            <h2 className="text-[34px] md:text-[46px] font-semibold tracking-[-0.04em] leading-[1.03]">Two models, blended 60 / 40.</h2>
-            <p className="mt-5 text-ink-2 text-[17px] leading-relaxed">XGBoost reads lagged prices, rolling volatility and calendar features and reacts sharply to thresholds. An LSTM keeps the 7-day path smooth. The blend is checked every run against a naive “tomorrow = today” baseline.</p>
+            <h2 className="text-[34px] md:text-[46px] font-semibold tracking-[-0.04em] leading-[1.03]">Planned: two models, blended 60 / 40.</h2>
+            <p className="mt-5 text-ink-2 text-[17px] leading-relaxed">XGBoost will read lagged prices, rolling volatility and calendar features; an LSTM will keep the 7-day path smooth. Until then, baseline-v0 (placeholder) - XGBoost + LSTM ensemble planned - carries a moving average along the recent trend and is measured against a naive “price stays the same” forecast.</p>
             <div className="mt-8 grid grid-cols-2 gap-3">
-              {[['MAPE', MODEL.mape + '%', 'onion test run'], ['Naive MAPE', MODEL.naive + '%', 'baseline'], ['Response', '84 ms', 'forecast + ranking'], ['Horizon', '7 days', 'refreshed daily']].map(([k, v, s]) => (
+              {[['MAPE', percent(model?.mape), 'baseline-v0, sample prices'], ['Naive MAPE', percent(model?.naiveMape), 'price stays the same'], ['Model', 'v0', 'placeholder'], ['Horizon', '7 days', 'ahead']].map(([k, v, s]) => (
                 <div key={k} className="card p-5"><div className="label">{k}</div><div className="num text-[30px] font-semibold tracking-tight mt-1">{v}</div><div className="text-[13px] text-ink-3">{s}</div></div>
               ))}
             </div>

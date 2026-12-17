@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react'
 import { Search, Download, Cpu } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
-import { COMMODITIES, MANDIS, latest, change, forecastChange, FORECAST, HISTORY, dayLabel, MODEL, commodity, mandi } from '../../lib/data.js'
+import { COMMODITIES, MANDIS, latest, change, forecastChange, FORECAST, HISTORY, dayLabel, shortDate, MODEL_LABEL, commodity, mandi } from '../../lib/data.js'
+import { useModelInfo } from '../../lib/useModel.js'
 import { inr, cx } from '../../lib/format.js'
 import { PageHead, Delta, Segmented, Spark, Badge } from '../../components/ui.jsx'
 import { PriceChart } from '../../components/PriceChart.jsx'
 
 export default function Prices() {
   const { state, t, notify } = useStore()
+  const model = useModelInfo()
+  const percent = (v) => (v == null ? '—' : v + '%')
   const hi = state.lang === 'hi'
   const [cid, setCid] = useState('onion')
   const [mid, setMid] = useState('indore')
@@ -72,7 +75,7 @@ export default function Prices() {
             <ul className="divide-y divide-line">
               {fc.map((d, i) => (
                 <li key={i} className="flex items-center justify-between py-2.5 text-[14px]">
-                  <span className="text-ink-2 w-16">{dayLabel(i + 1)}</span>
+                  <span className="text-ink-2 w-16">{d.date ? shortDate(d.date) : dayLabel(i + 1)}</span>
                   <span className="num text-ink-3 text-[12px]">{inr(d.lo)}–{inr(d.hi)}</span>
                   <span className="num font-medium">{inr(d.modal)}</span>
                 </li>
@@ -81,10 +84,10 @@ export default function Prices() {
           </section>
           <section className="rounded-2xl bg-field text-white p-5" data-anim>
             <div className="flex items-center gap-2 text-[13px] text-white/60"><Cpu size={15} />Forecast model</div>
-            <div className="mt-2 font-semibold">{MODEL.name}</div>
-            <div className="text-[13px] text-white/55">{MODEL.version} · FastAPI service</div>
+            <div className="mt-2 font-semibold">{MODEL_LABEL}</div>
+            <div className="text-[13px] text-white/55">Error measured 7 days ahead on the stored sample prices</div>
             <div className="mt-4 grid grid-cols-2 gap-2 text-[13px]">
-              {[['MAPE', MODEL.mape + '%'], ['Naive MAPE', MODEL.naive + '%'], ['RMSE', '₹' + MODEL.rmse], ['MAE', '₹' + MODEL.mae]].map(([k, v]) => (
+              {[['MAPE · all crops', percent(model?.mape)], ['Naive · all crops', percent(model?.naiveMape)], [`MAPE · ${c.en}`, percent(model?.byCommodity.find((x) => x.commodity === cid)?.mape)], [`Naive · ${c.en}`, percent(model?.byCommodity.find((x) => x.commodity === cid)?.naiveMape)]].map(([k, v]) => (
                 <div key={k} className="rounded-xl bg-white/[0.07] p-2.5"><div className="text-white/55">{k}</div><div className="num mt-0.5">{v}</div></div>
               ))}
             </div>

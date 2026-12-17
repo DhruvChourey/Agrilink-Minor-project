@@ -2,15 +2,19 @@ import { useMemo, useState } from 'react'
 import { Search, SlidersHorizontal, MapPin, Gavel, AlertCircle, TrendingUp } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
 import { COMMODITIES, commodity, latest, forecastChange } from '../../lib/data.js'
+import { homeMandi } from '../../lib/live.js'
 import { inr, cx } from '../../lib/format.js'
 import { PageHead, Badge, Empty, Delta } from '../../components/ui.jsx'
 import Modal from '../../components/Modal.jsx'
 
-const BUYER = { name: 'Shree Ganesh Traders', city: 'Indore' }
+const SAMPLE_BUYER = { name: 'Shree Ganesh Traders', city: 'Indore' }
 
 export default function Market() {
-  const { state, dispatch, t, notify } = useStore()
+  const { state, t, notify, actions } = useStore()
   const hi = state.lang === 'hi'
+  const buyer = state.live ? { name: state.user.displayName, city: state.user.city || state.user.district } : SAMPLE_BUYER
+  const canBid = state.role === 'buyer'
+  const [busy, setBusy] = useState(false)
   const [q, setQ] = useState('')
   const [crops, setCrops] = useState([])
   const [grade, setGrade] = useState('any')
@@ -25,22 +29,26 @@ export default function Market() {
     .filter((l) => l.status === 'OPEN')
     .filter((l) => !crops.length || crops.includes(l.cid))
     .filter((l) => grade === 'any' || l.grade === grade)
-    .filter((l) => l.km <= radius)
+    .filter((l) => l.km == null || l.km <= radius)
     .filter((l) => (l.id + l.farmer + l.village + commodity(l.cid).en + commodity(l.cid).hi).toLowerCase().includes(q.toLowerCase()))
     .map((l) => {
       const bids = state.bids.filter((b) => b.lid === l.id && b.status === 'PENDING')
-      return { ...l, bids, top: bids.reduce((m, b) => Math.max(m, b.price), 0), bench: latest(l.cid, 'indore').modal }
+      // A buyer only gets their own bids from the server, so the lot carries the count and top bid
+      return { ...l, count: l.bidCount ?? bids.length, top: l.topBid ?? bids.reduce((m, b) => Math.max(m, b.price), 0), bench: latest(l.cid, 'indore').modal }
     })
-    .sort((a, b) => sort === 'new' ? b.created - a.created || b.id.localeCompare(a.id) : sort === 'near' ? a.km - b.km : sort === 'qty' ? b.qty - a.qty : (a.floor / a.bench) - (b.floor / b.bench)),
+    .sort((a, b) => sort === 'new' ? b.created - a.created || b.id.localeCompare(a.id) : sort === 'near' ? (a.km ?? 1e9) - (b.km ?? 1e9) : sort === 'qty' ? b.qty - a.qty : (a.floor / a.bench) - (b.floor / b.bench)),
   [state.listings, state.bids, crops, grade, radius, q, sort])
 
   const open = (l) => { setBidOn(l); setPrice(String(Math.max(l.floor, l.top ? l.top + 10 : l.floor))); setErr('') }
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
     const p = +price
     if (!p) return setErr('Enter your bid per quintal')
     if (p < bidOn.floor) return setErr(`Bid rejected: ${inr(p)} is below the farmer's floor price of ${inr(bidOn.floor)}/qtl.`)
-    dispatch({ type: 'bid', bid: { lid: bidOn.id, buyer: BUYER.name, city: BUYER.city, price: p } })
+    setBusy(true)
+    const ok = await actions.placeBid(bidOn.id, p, { buyer: buyer.name, city: buyer.city })
+    setBusy(false)
+    if (!ok) return
     notify(`Bid of ${inr(p)}/qtl placed on ${bidOn.id}. ${bidOn.farmer} has been sent an SMS.`, 'sms')
     setBidOn(null)
   }
@@ -65,7 +73,7 @@ export default function Market() {
       <label className="block">
         <span className="flex justify-between text-[14px] font-medium mb-1"><span>Within</span><span className="num">{radius} km</span></span>
         <input type="range" min="10" max="250" step="10" value={radius} onChange={(e) => setRadius(+e.target.value)} className="w-full accent-field h-10" />
-        <span className="text-[12px] text-ink-3">of Indore warehouse</span>
+        <span className="text-[12px] text-ink-3">{state.live ? `of ${homeMandi(state.user).en} mandi (estimated road km)` : 'of Indore warehouse'}</span>
       </label>
       <button className="text-[13px] text-field font-medium text-left" onClick={() => { setCrops([]); setGrade('any'); setRadius(150); setQ('') }}>Clear filters</button>
     </div>
@@ -98,20 +106,20 @@ export default function Market() {
                     <div className="p-5 flex-1 flex flex-col">
                       <div className="flex items-center justify-between text-[12px] text-ink-3"><span className="num">{l.id}</span><span>{l.created === 0 ? 'Listed today' : `${-l.created}d ago`}</span></div>
                       <h3 className="mt-2 text-[19px] font-semibold tracking-tight">{hi ? c.hi : c.en} · <span className="num">{l.qty}</span> qtl</h3>
-                      <div className="mt-1 text-[13px] text-ink-2 flex items-center gap-1.5"><MapPin size={13} />{l.village} · {l.km} km</div>
+                      <div className="mt-1 text-[13px] text-ink-2 flex items-center gap-1.5"><MapPin size={13} />{l.village}{l.km != null && ` · ${l.km} km`}</div>
                       <div className="mt-1 text-[13px] text-ink-3">{l.farmer}</div>
                       <p className="mt-3 text-[13px] text-ink-2 line-clamp-2">{l.note}</p>
                       <div className="mt-4 flex flex-wrap gap-1.5">
                         <Badge>Grade {l.grade}</Badge>
                         {fc > 3 && <Badge tone="haldi"><TrendingUp size={12} />Rising {fc.toFixed(0)}%</Badge>}
-                        {l.farmer.includes('FPO') && <Badge tone="dark">FPO</Badge>}
+                        {(l.isFpo ?? l.farmer.includes('FPO')) && <Badge tone="dark">FPO</Badge>}
                       </div>
                       <div className="mt-auto pt-5 grid grid-cols-3 gap-2 text-[12px]">
                         <div><div className="text-ink-3">Floor</div><div className="num text-[15px] font-semibold text-ink">{inr(l.floor)}</div></div>
                         <div><div className="text-ink-3">Mandi</div><div className="num text-[15px] text-ink-2">{inr(l.bench)}</div></div>
                         <div><div className="text-ink-3">Top bid</div><div className="num text-[15px] text-ink-2">{l.top ? inr(l.top) : '—'}</div></div>
                       </div>
-                      <button className="btn btn-primary w-full mt-4" onClick={() => open(l)}><Gavel size={16} />{t('Place bid')}{l.bids.length > 0 && <span className="text-white/60 font-normal">· {l.bids.length}</span>}</button>
+                      {canBid && <button className="btn btn-primary w-full mt-4" onClick={() => open(l)}><Gavel size={16} />{t('Place bid')}{l.count > 0 && <span className="text-white/60 font-normal">· {l.count}</span>}</button>}
                     </div>
                   </article>
                 )
@@ -145,9 +153,9 @@ export default function Market() {
             {+price > 0 && <div className="mt-1 flex justify-between text-[13px]"><span className="text-ink-3">vs Indore mandi</span><Delta v={((+price - bidOn.bench) / bidOn.bench) * 100} /></div>}
             <div className="mt-6 flex gap-2 justify-end">
               <button type="button" className="btn btn-ghost" onClick={() => setBidOn(null)}>Cancel</button>
-              <button type="submit" className="btn btn-primary">Submit bid</button>
+              <button type="submit" className="btn btn-primary" disabled={busy}>Submit bid</button>
             </div>
-            <p className="mt-3 text-[12px] text-ink-3">Bidding as {BUYER.name}, {BUYER.city}. The server re-checks the floor price (HTTP 400 if below).</p>
+            <p className="mt-3 text-[12px] text-ink-3">Bidding as {buyer.name}, {buyer.city}. The server re-checks the floor price (HTTP 400 if below).</p>
           </form>
         )}
       </Modal>
