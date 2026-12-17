@@ -1,6 +1,7 @@
 import { env } from './config/env.js'
 import { app } from './app.js'
 import { connectDb, disconnectDb, DB_NAME } from './db.js'
+import { startPriceSyncJob } from './jobs/priceSync.js'
 
 async function start() {
   await connectDb(env.MONGODB_URI)
@@ -14,7 +15,10 @@ async function start() {
     console.log(`AgriLink API on http://localhost:${env.PORT} (${env.NODE_ENV})`)
   })
 
+  const job = startPriceSyncJob()
+
   const shutdown = () => {
+    job.stop()
     server.close(async () => {
       await disconnectDb()
       process.exit(0)

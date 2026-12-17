@@ -5,6 +5,9 @@ import morgan from 'morgan'
 import { env } from './config/env.js'
 import health from './routes/health.js'
 import auth from './routes/auth.js'
+import prices from './routes/prices.js'
+import listings from './routes/listings.js'
+import { orders, notifications, alerts, admin } from './routes/account.js'
 import { errorHandler, notFound } from './middleware/errorHandler.js'
 
 export const app = express()
@@ -16,6 +19,12 @@ app.use(express.json({ limit: '100kb' }))
 
 app.use('/health', health)
 app.use('/api/auth', auth)
+app.use('/api', prices)
+app.use('/api/listings', listings)
+app.use('/api/orders', orders)
+app.use('/api/notifications', notifications)
+app.use('/api/alerts', alerts)
+app.use('/api/admin', admin)
 
 app.use(notFound)
 app.use(errorHandler)

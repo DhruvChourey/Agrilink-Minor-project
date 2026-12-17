@@ -117,16 +117,16 @@ Routes:
 - **Accept bid (atomic, MongoDB transaction):** create the order, mark the listing SOLD,
   mark this bid ACCEPTED and all other bids on the lot REJECTED, then send SMS to the
   farmer and the buyer. Accepting twice must be impossible.
-- **Order stages:** `0 Confirmed → 1 Dispatched → 2 In transit → 3 Completed`. Either party can
-  advance; each change logs a notification + SMS.
+- **Order stages:** `0 Confirmed → 1 Dispatched → 2 In transit → 3 Completed`. The farmer (or FPO)
+  advances it; each change logs a notification + SMS to both parties.
 - **Best mandi:** `net per qtl = expected modal − (road km × ₹ per km ÷ quantity) − 1% market fee`.
   Vehicle rates: tractor trolley ₹22/km, mini truck ₹28/km, 407 truck ₹35/km.
   Distance from OSRM `/route/v1/driving`; if OSRM fails or takes > 3 s, use Haversine × 1.28.
 - **Price sync:** node-cron daily at **06:00 IST** (`TZ=Asia/Kolkata`). Fetch Agmarknet rows for
   the pilot crops and mandis from data.gov.in, normalise names, upsert into `mandiprices`.
   Fill a missing day by linear interpolation and set `filled: true`. Admin can trigger a sync manually.
-- **Price alerts:** when a synced modal price crosses a user's alert (`>` or `<`), send one SMS
-  per alert per day.
+- **Price alerts:** after each sync, if the latest modal price is past a user's alert (`>` or
+  `<`), send one SMS per alert per day.
 - **SMS:** a provider interface `sendSms(phone, text)`. In development it only logs to the console
   and the `notifications` collection. A real provider (e.g. MSG91/Fast2SMS) is plugged in later via env.
 - **Pilot data:** 5 crops (onion, tomato, potato, wheat, soybean). 8 MP mandis: Indore, Dewas,
@@ -172,7 +172,7 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 | GET | `/commodities` | public | list |
 | GET | `/mandis` | public | list with coordinates |
 | GET | `/prices/latest?commodity=onion` | any | latest min/max/modal per mandi + today's change % |
-| GET | `/prices/history?commodity=&mandi=&days=30` | any | daily series |
+| GET | `/prices/history?commodity=&mandi=&days=60` | any | daily series; `days` 2–365, default 60 |
 | GET | `/prices/forecast?commodity=&mandi=` | any | 7 days + trend badge (`hold` / `sell`) |
 | POST | `/prices/best-mandi` | farmer, buyer | `{ commodity, quantity, ratePerKm, useForecast, from? }` → ranked list with gross, transport, fees, net, km |
 
@@ -180,14 +180,16 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 | Method | Route | Role | Notes |
 |---|---|---|---|
 | POST | `/listings` | farmer, fpo | create; response includes the floor-price advisory |
-| GET | `/listings` | any | filters: `commodity, grade, status, radiusKm, near, mine=true, sort` |
-| GET | `/listings/:id` | any | includes bids (farmer owner sees all, buyer sees own) |
-| PATCH | `/listings/:id` | owner | edit while OPEN, or cancel |
+| GET | `/listings` | public (token optional) | filters: `commodity, grade, status, radiusKm, near=lat,lng, mine=true, sort, limit`; `mine=true` needs a token; never returns phone numbers |
+| GET | `/listings/:id` | public (token optional) | includes bids (farmer owner and admin see all, buyer sees own, signed out none) |
+| PATCH | `/listings/:id` | owner | edit while OPEN, or `{ status: "CANCELLED" }` (rejects pending bids) |
 | GET | `/listings/advisory?commodity=&grade=&quantity=` | farmer | suggested floor range + best mandi |
 | POST | `/listings/:id/bids` | buyer | 400 if below floor; SMS to farmer |
 | POST | `/listings/:id/bids/:bidId/accept` | owner farmer | transaction; returns the order |
-| GET | `/orders` | farmer, buyer | own orders |
-| PATCH | `/orders/:id/advance` | party to the order | next stage + SMS |
+| GET | `/orders` | farmer, buyer, admin | own orders; admin sees all |
+| PATCH | `/orders/:id/advance` | farmer / FPO of the order | next stage + SMS to both |
+
+`:id` and `:bidId` accept the readable code (`LST-1042`) or the database id.
 
 **Notifications and alerts**
 | Method | Route | Role |
@@ -200,7 +202,7 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 | Method | Route | Notes |
 |---|---|---|
 | GET | `/admin/metrics` | users by role, open listings, pending bids, orders, trade value, trades per day, ingestion health grid, model MAPE |
-| POST | `/admin/sync` | run the Agmarknet sync now |
+| POST | `/admin/sync` | run the Agmarknet sync now; without `DATA_GOV_API_KEY` the fetch is skipped and only alerts are checked |
 | GET / POST / PATCH | `/admin/mandis`, `/admin/commodities` | master data |
 | GET | `/admin/users` | list with filters |
 | POST | `/admin/reset-demo` | dev only: re-seed sample data |

@@ -21,6 +21,9 @@ export async function requireAuth(req, res, next) {
   next()
 }
 
+// Public routes: signed out is fine, but a token that is sent must be valid
+export const optionalAuth = (req, res, next) => (req.get('authorization') ? requireAuth(req, res, next) : next())
+
 // Use after requireAuth
 export const requireRole =
   (...roles) =>
