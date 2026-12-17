@@ -97,7 +97,7 @@ Routes:
   - Farmer / FPO / buyer: mobile number + password. They sign up themselves; sign-up can never
     create an `admin`.
   - Admin: email + password. No self sign-up for admins; create the first admin with a seed script.
-  - Passwords: at least 8 characters. Store only a bcrypt hash and never return it from the API.
+  - Passwords: at least 6 characters. Store only a bcrypt hash and never return it from the API.
   - Rate-limit login and register (e.g. 5 failed tries per 15 min per phone or email, 20 per hour
     per IP).
   - Indian mobile numbers: `/^[6-9]\d{9}$/`. GSTIN (optional, buyers): `/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/`.
@@ -161,11 +161,10 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 **Auth**
 | Method | Route | Role | Notes |
 |---|---|---|---|
-| POST | `/auth/register` | public | `{ phone, password, role, ...profile }` → `{ token, user }`; role `farmer`, `fpo` or `buyer`; validates GSTIN; 409 if the phone is taken |
-| POST | `/auth/login` | public | `{ phone, password }` → `{ token, user }` |
-| POST | `/auth/admin/login` | public | `{ email, password }` → `{ token, user }` |
-| GET | `/auth/me` | any | current user |
-| PATCH | `/auth/me` | any | update language, district, crops |
+| POST | `/auth/register` | public | `{ role, name, phone, password, ... }` → 201 `{ token, user }`; role `farmer` (with `village`, `district`), `fpo` (same, plus optional `fpo {name}`) or `buyer` (with `business {name, gstin?}`); 409 if the phone is taken |
+| POST | `/auth/login` | public | `{ identifier, password }` → `{ token, user }`; identifier is the phone (farmer, fpo, buyer) or email (admin); any wrong detail gives the same 401 |
+| GET | `/auth/me` | any | `{ user }` |
+| PATCH | `/auth/me` | any | language and own profile fields; phone, email, role and password can't be changed here |
 
 **Prices**
 | Method | Route | Role | Notes |
@@ -273,7 +272,7 @@ Frontend (`frontend/.env`): `VITE_API_URL=http://localhost:4000/api`, and `VITE_
 1. **Backend skeleton:** Express app, env validation, DB connect, error handler, health route,
    9 Mongoose models with indexes, `scripts/seed.js` mirroring `data.js` (+ the demo logins
    in section 4).
-2. **Auth:** register farmer/FPO/buyer, password login, admin password login, JWT,
+2. **Auth:** register farmer/FPO/buyer, password login (phone, or email for admin), JWT,
    `requireRole`, rate limits. Tests.
 3. **Prices:** commodities, mandis, latest, history, baseline forecast, best-mandi (OSRM +
    fallback), node-cron sync from data.gov.in with interpolation, manual admin sync. Tests for the

@@ -4,6 +4,7 @@ import cors from 'cors'
 import morgan from 'morgan'
 import { env } from './config/env.js'
 import health from './routes/health.js'
+import auth from './routes/auth.js'
 import { errorHandler, notFound } from './middleware/errorHandler.js'
 
 export const app = express()
@@ -14,6 +15,7 @@ if (env.NODE_ENV !== 'test') app.use(morgan(env.NODE_ENV === 'production' ? 'com
 app.use(express.json({ limit: '100kb' }))
 
 app.use('/health', health)
+app.use('/api/auth', auth)
 
 app.use(notFound)
 app.use(errorHandler)
