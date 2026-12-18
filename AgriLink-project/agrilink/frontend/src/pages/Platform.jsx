@@ -24,7 +24,7 @@ const COLLECTIONS = [
 const API = [
   ['POST', '/api/auth/login', 'Public', 'Check password, issue JWT with userId and role'],
   ['GET', '/api/prices/latest', 'All roles', 'Latest min, max, modal per mandi'],
-  ['GET', '/api/prices/forecast', 'All roles', '7-day forecast (baseline-v0) and trend'],
+  ['GET', '/api/prices/forecast', 'All roles', '7-day forecast and trend'],
   ['POST', '/api/listings', 'Farmer', 'Create a lot with floor price advisory'],
   ['GET', '/api/listings', 'All roles', 'Filter open lots by crop, grade, radius'],
   ['POST', '/api/listings/:id/bids', 'Buyer', 'Reject if bid < floor (HTTP 400); SMS farmer'],
@@ -39,7 +39,7 @@ const PLAN = [
 export default function Platform() {
   useLenis()
   const model = useModelInfo()
-  const percent = (v) => (v == null ? '—' : v + '%')
+  const percent = (v) => (v == null ? '—' : Number(v.toFixed(2)) + '%')
   const root = useRef(null)
   useGSAP(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -101,9 +101,9 @@ export default function Platform() {
           <div data-reveal>
             <p className="text-[15px] text-ink-3 mb-3">Forecasting</p>
             <h2 className="text-[34px] md:text-[46px] font-semibold tracking-[-0.04em] leading-[1.03]">Planned: two models, blended 60 / 40.</h2>
-            <p className="mt-5 text-ink-2 text-[17px] leading-relaxed">XGBoost will read lagged prices, rolling volatility and calendar features; an LSTM will keep the 7-day path smooth. Until then, baseline-v0 (placeholder) - XGBoost + LSTM ensemble planned - carries a moving average along the recent trend and is measured against a naive “price stays the same” forecast.</p>
+            <p className="mt-5 text-ink-2 text-[17px] leading-relaxed">XGBoost uses recent prices, volatility and calendar features. An LSTM reads the last 30 days as a sequence. AgriLink uses a moving-average baseline when the ML service cannot forecast.</p>
             <div className="mt-8 grid grid-cols-2 gap-3">
-              {[['MAPE', percent(model?.mape), 'baseline-v0, real prices'], ['Naive MAPE', percent(model?.naiveMape), 'price stays the same'], ['Model', 'v0', 'placeholder'], ['Horizon', '7 days', 'ahead']].map(([k, v, s]) => (
+              {[['MAPE', percent(model?.mape), 'real prices'], ['Naive MAPE', percent(model?.naiveMape), 'price stays the same'], ['Model', model?.version ?? 'baseline-v0', model?.name ?? 'Forecast model'], ['Horizon', '7 days', 'ahead']].map(([k, v, s]) => (
                 <div key={k} className="card p-5"><div className="label">{k}</div><div className="num text-[30px] font-semibold tracking-tight mt-1">{v}</div><div className="text-[13px] text-ink-3">{s}</div></div>
               ))}
             </div>

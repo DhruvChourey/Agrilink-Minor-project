@@ -8,7 +8,7 @@ import { ArrowRight, ArrowUpRight, Database, LineChart, MapPin, Gavel, Check, Mi
 import FieldScene from '../three/FieldScene.jsx'
 import { SiteNav, SiteFooter, useLenis } from '../components/Site.jsx'
 import { Delta, Spark } from '../components/ui.jsx'
-import { COMMODITIES, MANDIS, HISTORY, FORECAST, latest, change, forecastChange, rankMandis, MODEL_LABEL, FORECAST_NOTE } from '../lib/data.js'
+import { COMMODITIES, MANDIS, HISTORY, FORECAST, latest, change, forecastChange, rankMandis, modelLabel, FORECAST_NOTE } from '../lib/data.js'
 import { useModelInfo } from '../lib/useModel.js'
 import { inr } from '../lib/format.js'
 import { Aurora } from '../components/chrome.jsx'
@@ -246,7 +246,7 @@ function Problem() {
 function How() {
   const steps = [
     { k: 'Collect', icon: Database, t: 'Daily mandi prices, cleaned', d: 'A scheduled job pulls arrivals and modal prices from data.gov.in (Agmarknet) at 06:00 IST, fills gaps and stores them in MongoDB.', v: <VCollect /> },
-    { k: 'Forecast', icon: LineChart, t: 'Where prices go this week', d: 'Today a placeholder baseline (baseline-v0) estimates the modal price for the next 7 days and is measured against a naive forecast. An XGBoost + LSTM ensemble is planned.', v: <VForecast /> },
+    { k: 'Forecast', icon: LineChart, t: 'Where prices go this week', d: 'The forecast estimates the modal price for each of the next 7 days and is measured against the last known price.', v: <VForecast /> },
     { k: 'Recommend', icon: MapPin, t: 'The mandi that pays most, net', d: 'Mandis are ranked by net price after road transport (OSRM distance) and market fees — not by the headline rate.', v: <VRank /> },
     { k: 'Connect', icon: Gavel, t: 'Buyers bid on your lot', d: 'List with a floor price. Buyers bid at or above it, you get an SMS for every bid, and accept the best one in a tap.', v: <VBids /> },
   ]
@@ -320,7 +320,7 @@ function VForecast() {
           <text x={x(h.length - 1) + 6} y="14" fontSize="11" fill="rgb(var(--ink-3))">forecast</text>
         </>}
       </svg>
-      <div className="mt-2 text-[12px] text-ink-3">{MODEL_LABEL}{model?.mape != null && ` · MAPE ${model.mape}% vs naive ${model.naiveMape}% on real prices`}</div>
+      <div className="mt-2 text-[12px] text-ink-3">{modelLabel(model)}{model?.mape != null && ` · MAPE ${model.mape.toFixed(2)}% vs naive ${model.naiveMape.toFixed(2)}% on real prices`}</div>
     </div>
   )
 }
@@ -416,7 +416,7 @@ function Numbers() {
     { v: 5, l: 'pilot crops', s: 'onion, tomato, potato, wheat, soybean' },
     { v: 8, l: 'mandis in Madhya Pradesh', s: 'Malwa and Bhopal belts' },
     // Read from the API, so it is not animated like the fixed counts
-    { live: model?.mape != null ? model.mape : '—', l: '% forecast MAPE · baseline-v0', s: model?.mape != null ? `placeholder, on real prices (naive ${model.naiveMape}%). XGBoost + LSTM ensemble planned` : MODEL_LABEL },
+    { live: model?.mape != null ? Number(model.mape.toFixed(2)) : '—', l: '% forecast MAPE', s: model?.mape != null ? `${modelLabel(model)} on real prices (naive ${model.naiveMape.toFixed(2)}%)` : modelLabel(model) },
     { v: 7, l: 'day price horizon', s: 'refreshed every morning' },
   ]
   return (

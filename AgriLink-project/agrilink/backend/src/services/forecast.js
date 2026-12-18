@@ -1,6 +1,7 @@
-// getForecast() is the only door to forecasts, so the ML service can replace the baseline later
+// getForecast() is the only door to forecasts, used by the app and mandi ranking
 import { env } from '../config/env.js'
-import { MandiPrice, PriceForecast } from '../models/index.js'
+import { Commodity, Mandi, MandiPrice, PriceForecast } from '../models/index.js'
+import { mlRequest, hasMetrics } from './mlClient.js'
 import { ApiError } from '../utils/ApiError.js'
 import { ADVICE_NOTE, MAX_BRIDGED_DAYS, adviceAllowed, baselineForecast, measureBaseline } from './baseline.js'
 
@@ -33,20 +34,26 @@ export function liveDays(series) {
 }
 
 async function fromMlService(commodityId, mandiId, series) {
-  try {
-    const res = await fetch(`${env.ML_SERVICE_URL}/forecast`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ commodityId, mandiId, series }),
-      signal: AbortSignal.timeout(5000),
-    })
-    if (!res.ok) throw new Error(`status ${res.status}`)
-    const { days, modelVersion, metrics } = await res.json()
-    return { days, modelVersion, metrics }
-  } catch (err) {
-    console.error(`ML forecast failed, using the baseline: ${err.message}`)
-    return null
-  }
+  const [crop, market] = await Promise.all([
+    Commodity.findById(commodityId).select('slug').lean(),
+    Mandi.findById(mandiId).select('nameEn').lean(),
+  ])
+  if (!crop || !market) return null
+  const prices = series.slice(-30).map(({ date, modalPrice, source }) => ({
+    date: date.toISOString().slice(0, 10), modalPrice, source,
+  }))
+  const result = await mlRequest('/forecast', {
+    commodity: crop.slug, mandi: market.nameEn, series: prices,
+  })
+  if (!result || !hasMetrics(result.metrics) || result.modelVersion !== result.metrics.version ||
+      !result.modelVersion || result.modelVersion === 'baseline-v0' || !Array.isArray(result.days) ||
+      result.days.length !== 7) return null
+  const anchor = series.at(-1).date.getTime()
+  if (!result.days.every((day, index) => day &&
+      Date.parse(day.date) === anchor + DAY * (index + 1) &&
+      [day.lo, day.modal, day.hi].every(Number.isSafeInteger) &&
+      day.modal > 0 && day.lo > 0 && day.lo <= day.hi)) return null
+  return { ...result, generatedAt: new Date() }
 }
 
 // baseline: the measured { mape, naiveMape }, passed in by callers that ask for many series
@@ -79,14 +86,17 @@ export async function getForecast(commodityId, mandiId, baseline) {
   // Only the real run: older sample prices would distort the trend
   const live = series.slice(-real)
   const key = { mandiId, commodityId, forecastDate: base.date }
-  // Reused until the next sync deletes it
-  let saved = await PriceForecast.findOne(key).lean()
+  // A fallback cache never prevents a recovered ML service from serving fresh forecasts.
+  let saved = env.ML_ENABLED && real >= 30 ? await fromMlService(commodityId, mandiId, live) : null
+  if (saved) saved.days = saved.days.map((day) => ({ ...day, date: new Date(day.date) }))
   if (!saved) {
-    const made = (env.ML_ENABLED && (await fromMlService(commodityId, mandiId, live))) || {
-      days: baselineForecast(live),
-      modelVersion: 'baseline-v0',
+    const fallbackKey = { ...key, modelVersion: 'baseline-v0' }
+    saved = await PriceForecast.findOne(fallbackKey).lean()
+    if (!saved) {
+      saved = await PriceForecast.findOneAndUpdate(fallbackKey, {
+        days: baselineForecast(live), generatedAt: new Date(),
+      }, { upsert: true, returnDocument: 'after' }).lean()
     }
-    saved = await PriceForecast.findOneAndUpdate(key, { ...made, generatedAt: new Date() }, { upsert: true, returnDocument: 'after' }).lean()
   }
 
   const changePct = Math.round(((saved.days.at(-1).modal - base.modalPrice) / base.modalPrice) * 10000) / 100

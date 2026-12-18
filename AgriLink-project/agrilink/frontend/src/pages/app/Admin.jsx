@@ -176,8 +176,8 @@ export default function Admin() {
 
   const v = state.live ? liveView(server) : demoView(state, demoMandis, publicModel)
   const model = v.model
-  const modelName = `${model?.version ?? 'baseline-v0'} (placeholder)`
-  const percent = (n) => (n == null ? '—' : n + '%')
+  const modelName = model?.name ?? 'baseline-v0'
+  const percent = (n) => (n == null ? '—' : Number(n.toFixed(2)) + '%')
   // The longest error bar fills most of the track
   const barMax = Math.max(1, ...(model?.byCommodity ?? []).flatMap((r) => [r.mape ?? 0, r.naiveMape ?? 0])) * 1.05
 
@@ -242,7 +242,7 @@ export default function Admin() {
                 )
               })}
             </ul>
-            <p className="mt-3 text-[12px] text-ink-3">Dark bar: {modelName}. Light bar: naive (last known price). Measured 7 days ahead, on real prices only.{model && ` Sell/hold advice is ${model.advice ? 'on' : 'off'}.`} XGBoost + LSTM ensemble planned.</p>
+            <p className="mt-3 text-[12px] text-ink-3">Dark bar: {modelName}. Light bar: naive (last known price). Measured across the 7-day horizon on real prices.{model && ` Overall MAPE ${model.advice ? 'clears' : 'does not clear'} the advice threshold.`}</p>
           </section>
         </div>
       </div>

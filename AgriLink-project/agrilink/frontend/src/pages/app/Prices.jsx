@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Search, Download, Cpu } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
-import { COMMODITIES, MANDIS, latest, change, forecastChange, FORECAST, HISTORY, dayLabel, shortDate, MODEL_LABEL, FORECAST_NOTE, ADVICE_NOTE, hasAdvice, commodity, mandi } from '../../lib/data.js'
+import { COMMODITIES, MANDIS, latest, change, forecastChange, FORECAST, HISTORY, dayLabel, shortDate, modelLabel, FORECAST_NOTE, ADVICE_NOTE, hasAdvice, commodity, mandi } from '../../lib/data.js'
 import { useModelInfo } from '../../lib/useModel.js'
 import { inr, cx } from '../../lib/format.js'
 import { PageHead, Delta, Segmented, Spark, Badge } from '../../components/ui.jsx'
@@ -10,7 +10,7 @@ import { PriceChart } from '../../components/PriceChart.jsx'
 export default function Prices() {
   const { state, t, notify } = useStore()
   const model = useModelInfo()
-  const percent = (v) => (v == null ? '—' : v + '%')
+  const percent = (v) => (v == null ? '—' : Number(v.toFixed(2)) + '%')
   const hi = state.lang === 'hi'
   const [cid, setCid] = useState('onion')
   const [mid, setMid] = useState('indore')
@@ -96,7 +96,7 @@ export default function Prices() {
           </section>
           <section className="rounded-2xl bg-field text-white p-5" data-anim>
             <div className="flex items-center gap-2 text-[13px] text-white/60"><Cpu size={15} />Forecast model</div>
-            <div className="mt-2 font-semibold">{MODEL_LABEL}</div>
+            <div className="mt-2 font-semibold">{modelLabel(model)}</div>
             <div className="text-[13px] text-white/55">Error measured 7 days ahead, on real prices only</div>
             <div className="mt-4 grid grid-cols-2 gap-2 text-[13px]">
               {[['MAPE · all crops', percent(model?.mape)], ['Naive · all crops', percent(model?.naiveMape)], [`MAPE · ${c.en}`, percent(model?.byCommodity.find((x) => x.commodity === cid)?.mape)], [`Naive · ${c.en}`, percent(model?.byCommodity.find((x) => x.commodity === cid)?.naiveMape)]].map(([k, v]) => (

@@ -1,10 +1,16 @@
 // How good is the forecast? Measured on real prices only, see baseline.js
+import { mlRequest, hasMetrics } from './mlClient.js'
 import { Commodity, PriceForecast } from '../models/index.js'
 import { adviceAllowed, overall, replayAll } from './baseline.js'
 
 export { backtest } from './baseline.js'
 
 export async function modelInfo() {
+  const health = await mlRequest('/health')
+  if (health?.ok && health.model?.name && health.model.version &&
+      Array.isArray(health.model.byCommodity) && hasMetrics(health.model)) {
+    return { ...health.model, advice: adviceAllowed(health.model) }
+  }
   const [commodities, results, newest] = await Promise.all([
     Commodity.find().sort({ nameEn: 1 }).lean(),
     replayAll(),

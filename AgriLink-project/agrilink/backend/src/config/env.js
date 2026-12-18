@@ -20,7 +20,7 @@ const schema = z.object({
   SMS_PROVIDER: z.enum(['mock']).default('mock'),
   SMS_GATEWAY_TOKEN: z.string().default(''),
   ML_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
-  ML_SERVICE_URL: z.url().default('http://localhost:8000'),
+  ML_SERVICE_URL: z.url().default('http://127.0.0.1:8000'),
   // Sell/hold advice needs the model's error to be this many points below "price stays the same"
   ADVICE_MIN_GAIN: z.coerce.number().default(0),
   TZ: z.string().default('Asia/Kolkata'),

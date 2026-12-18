@@ -9,8 +9,7 @@ AgriLink helps farmers and FPOs in Madhya Pradesh see mandi prices, a 7-day pric
 mandi that pays most after transport. Buyers bid directly on farmers' produce lots. An accepted bid
 becomes an order that both sides can follow. The pilot covers 5 crops and 8 mandis.
 
-> A fresh seed is **sample data** and the forecast is a **placeholder**. Read
-> [Known limitations](#known-limitations) before quoting any number.
+> Keep your existing Atlas data. The demo seed and admin reset delete stored data.
 
 ## Tech stack
 
@@ -21,13 +20,13 @@ becomes an order that both sides can follow. The pilot covers 5 crops and 8 mand
 | Database | MongoDB Atlas, database `agrilink_db` |
 | External | OSRM road distance; data.gov.in Agmarknet prices (needs an API key) |
 | Testing | Jest, Supertest, mongodb-memory-server, Postman |
-| Planned | Python, FastAPI, XGBoost, LSTM |
+| Forecasting | Python 3.11, FastAPI, XGBoost, TensorFlow/Keras LSTM, PyTest |
 
 ## Folder map
 
 ```
 agrilink/
-├── package.json        "dev" (both apps) and "seed"
+├── package.json        "dev:all" (ML, backend and frontend)
 ├── CLAUDE.md           full specification
 ├── backend/
 │   ├── src/            server, routes, controllers, services, models, price sync job
@@ -35,7 +34,8 @@ agrilink/
 │   └── tests/          Jest + Supertest
 ├── frontend/
 │   └── src/            pages, components, lib (API client, store, sample data)
-└── postman/            collection and environment
+├── postman/            collection and environment
+└── ml/                 training, evaluation and FastAPI
 ```
 
 ## Setup
@@ -51,6 +51,8 @@ You need **Node.js 20.19+ or 22.12+** and a MongoDB Atlas account.
 4. **Connect → Drivers:** copy the connection string.
 
 ### 2. Environment files
+
+Copy an example only when the matching environment file is missing.
 
 ```
 cp backend/.env.example backend/.env
@@ -78,28 +80,60 @@ npm install --prefix backend
 npm install --prefix frontend
 ```
 
-### 4. Load the sample data
+### 4. Set up and train the ML service
 
-```
-npm run seed
+Run these from the project root in a Conda-enabled terminal.
+
+```powershell
+conda create -n agrilink-ml python=3.11 -y
+conda activate agrilink-ml
+python -m pip install -r ml/requirements.txt
+python -m ml.train
+python -m pytest ml/tests
 ```
 
-This **deletes** the AgriLink collections and loads the sample data again.
+Training reads `backend/data/agmarknet_history_long.csv` and writes local model files to
+`ml/artifacts/`, along with [metrics](ml/metrics.json) and the [results table](ml/RESULTS.md).
+Use `python -m ml.train --data path/to/history.csv` to train from another local file with the
+same columns and evaluation dates. See the [ML explainer](ml/EXPLAINER.md) for the evaluation and viva questions.
+
+In `backend/.env` set:
+
+```dotenv
+ML_ENABLED=true
+ML_SERVICE_URL=http://127.0.0.1:8000
+```
 
 ## Start
 
-Both together, from `agrilink/`:
+Run all three processes from the project root.
 
-```
-npm run dev
+```powershell
+conda activate agrilink-ml
+npm run dev:all
 ```
 
-Or in two terminals:
+Run the services separately with these commands in three terminals at the project root.
 
+```powershell
+conda activate agrilink-ml
+npm run dev:ml
 ```
-cd backend  && npm run dev     # http://localhost:4000
-cd frontend && npm run dev     # http://localhost:5173
+
+```powershell
+npm run dev --prefix backend
 ```
+
+```powershell
+npm run dev --prefix frontend -- --strictPort
+```
+
+The ML service exposes `GET http://127.0.0.1:8000/health` and `POST /forecast`. The POST
+takes `{"mandi":"Indore","commodity":"onion"}`. A direct request uses the latest saved
+window for that market and crop. The backend supplies a recent 30-day window from its price
+history. Responses include seven daily prices, empirical low/high bands and held-out crop metrics.
+Requests time out after three seconds in the backend, which uses `baseline-v0` for a failed
+request, an unsupported series or a window too short for ML.
 
 Open http://localhost:5173. The backend only accepts the site on port 5173 (`CORS_ORIGIN`).
 `GET http://localhost:4000/health` should return `{ "ok": true, "db": "up" }`.
@@ -169,19 +203,11 @@ They write test records to your database. The reset request does nothing until y
 
 **Forecast and data**
 
-- **The forecast is a placeholder, `baseline-v0`:** a moving average carried along the recent trend.
-  It is not XGBoost or LSTM.
-- Its error (MAPE) is measured by the server 7 days ahead on **real prices only**. So far it does
-  worse than assuming the price stays the same.
-- **So sell/hold advice is off**, and so is ranking mandis on the forecast. Both switch on by
-  themselves once the model beats "price stays the same" by more than `ADVICE_MIN_GAIN` points
-  (`backend/.env`, default 0). The forecast figures are still shown.
-- **The ML service is planned.** There is no `ml/` folder yet. `npm run export-history` (in
-  `backend/`) saves 2 years of Madhya Pradesh prices to `backend/data/` for it.
-- **The seed is sample data.** With `DATA_GOV_API_KEY` set, the daily sync adds real prices, and
-  `npm run backfill` (in `backend/`) loads the last 90 days. Days with no market report are
-  interpolated when at most 2 are missing; longer gaps keep their sample price.
-  `npm run seed` replaces real prices with sample ones again, so run the backfill after it.
+- Models are evaluated against the last known price and `baseline-v0` using genuine reported targets.
+- Sell/hold advice and forecast-based mandi ranking require the active model to beat the
+  last-known-price benchmark by more than `ADVICE_MIN_GAIN` MAPE points. The default is zero.
+- A fresh sample database has no live forecast. Atlas prices follow the existing daily sync schedule.
+  Keep destructive demo commands away from your live database.
 - A mandi that reports no price for a crop keeps its last stored price.
 - **No forecast** for a mandi and crop until it has 7 consecutive days of real
   prices. So a freshly seeded database shows none.

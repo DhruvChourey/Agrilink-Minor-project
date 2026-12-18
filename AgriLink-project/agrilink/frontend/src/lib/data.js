@@ -150,7 +150,8 @@ export function rankMandis(cid, qty = 20, rate = 28, useForecast = false) {
 }
 
 // What forecasts the prices today. Its measured error comes from GET /api/model.
-export const MODEL_LABEL = 'baseline-v0 (placeholder) - XGBoost + LSTM ensemble planned'
+export const MODEL_LABEL = 'baseline-v0'
+export const modelLabel = (model) => model?.name ?? MODEL_LABEL
 
 export const SEED = {
   user: { id: 'U-2201', name: 'Ramesh Patel', phone: '98270 41xxx', role: 'farmer', village: 'Bisalkhedi', district: 'Dewas', crops: ['onion', 'wheat', 'soybean'] },

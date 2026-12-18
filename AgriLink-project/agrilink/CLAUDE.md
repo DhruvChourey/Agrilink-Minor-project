@@ -7,9 +7,8 @@ AgriLink helps farmers and FPOs in Madhya Pradesh see today's mandi prices, a 7-
 forecast and the mandi that pays most after transport. It also lets verified buyers bid
 directly on farmers' produce lots.
 
-> **Current scope: frontend + backend only.** The ML service (`ml/`) comes later.
-> Until then the backend serves a simple baseline forecast and does the best-mandi
-> ranking itself (see "ML placeholder" below). Do not create `ml/` unless asked.
+> **Current scope: frontend, backend and the ML forecasting service.** Train from local CSVs.
+> Keep existing Atlas price data intact. Demo seed and reset are destructive.
 
 ---
 
@@ -20,7 +19,7 @@ agrilink/
 ├── CLAUDE.md            ← this file
 ├── frontend/            ← DONE. React app. Do not redesign.
 ├── backend/             ← Node.js + Express + MongoDB (build this)
-└── ml/                  ← LATER. Python FastAPI (XGBoost + LSTM). Not now.
+└── ml/                  ← Python 3.11 + FastAPI (XGBoost + LSTM)
 ```
 
 ---
@@ -34,7 +33,7 @@ agrilink/
 | Database | MongoDB Atlas, database name `agrilink_db` |
 | External | data.gov.in Agmarknet mandi price API, OSRM routing API, SMS gateway (mocked in development) |
 | Testing | Jest + Supertest (backend), mongodb-memory-server for tests, Postman collection |
-| Later | Python 3.11+, FastAPI + Uvicorn, Pydantic, Pandas, Scikit-learn, XGBoost, TensorFlow/Keras LSTM, PyTest |
+| Forecasting | Python 3.11, FastAPI + Uvicorn, Pydantic, Pandas, XGBoost, TensorFlow/Keras LSTM, PyTest |
 
 Use ES modules (`"type": "module"`) in the backend. Keep dependencies minimal.
 
@@ -75,8 +74,7 @@ Routes:
 - "Demo" mode (the sample data in `data.js`) is used when `VITE_DEMO=true` or the server
   cannot be reached.
 - UI settings (theme, palette, effects, sidebar, language) stay in localStorage.
-- Forecast accuracy is never hard-coded: screens read `GET /api/model` and label it
-  "baseline-v0 (placeholder) - XGBoost + LSTM ensemble planned".
+- Forecast accuracy and model name come from `GET /api/model` and `/admin/metrics`.
 
 **Design rules for any frontend change:**
 - Do NOT change the look, colours, animations or layout. Only wire data.
@@ -207,7 +205,7 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 | Method | Route | Notes |
 |---|---|---|
 | GET | `/admin/metrics` | users by role, listings by status, pending bids, orders by stage, `gmv` (completed orders), `tradeValue` (all orders), trades per day (7 days, IST), ingestion grid + last sync, model MAPE |
-| GET | `/admin/model` | `baseline-v0`, measured MAPE and naive MAPE (overall and per crop), last forecast time |
+| GET | `/admin/model` | active model version, measured MAPE and naive MAPE (overall and per crop), last baseline forecast or ML training time |
 | POST | `/admin/sync` | run the Agmarknet sync now; without `DATA_GOV_API_KEY` the fetch is skipped and only alerts are checked |
 | GET | `/admin/users?search=&role=&blocked=&page=&limit=` | search name, phone, email, district, business or FPO name |
 | PATCH | `/admin/users/:id` | `{ blocked }`; a blocked user gets 403 `ACCOUNT_BLOCKED` at sign-in and on every token request; admins can't be blocked. Their open lots are hidden and take no bids, and their pending bids are not shown, counted or accepted; unblocking restores all of it |
@@ -221,21 +219,22 @@ Base path `/api`. JSON only. Errors look like `{ "error": { "code": "BID_BELOW_F
 
 ---
 
-## 7. ML placeholder (until `ml/` exists)
+## 7. Forecasting service
 
-- `backend/src/services/forecast.js` exposes `getForecast(commodityId, mandiId)`.
-  - If `ML_ENABLED=true`, call `${ML_SERVICE_URL}/forecast`.
-  - Otherwise compute a **baseline**: linear trend over the last 14 days + a ± band from recent
-    volatility. Save it to `priceforecasts` with `modelVersion: "baseline-v0"`.
-- `backend/src/services/bestMandi.js` implements the best-mandi rule in Node with OSRM + Haversine
-  fallback. Later it can call `${ML_SERVICE_URL}/best-mandi` when `ML_ENABLED=true`.
-- **No forecast** for a mandi and crop with fewer than 7 consecutive real days
-  (`mandiprices.source` = `agmarknet`; up to 2 filled days between real ones count). The screens say
-  "Forecast available after 7 days of live data".
-- **No sell/hold advice or forecast-based ranking** until the active model beats "price stays the
-  same" on real prices by more than `ADVICE_MIN_GAIN` MAPE points (default 0). Accuracy figures leave
-  out sample rows. The ML service must send `metrics.mape` and `metrics.naiveMape`.
-- Keep the response shapes identical so the frontend never changes when the real ML arrives.
+- `python -m ml.train` trains one XGBoost and one LSTM per crop using local Agmarknet CSV
+  history. Calibration and early stopping use the chronological validation slice. See
+  [ml/RESULTS.md](ml/RESULTS.md) for coverage, test metrics and training time.
+- With `ML_ENABLED=true`, `getForecast(commodityId, mandiId)` asks FastAPI for a seven-day
+  forecast using the mandi name, crop slug and latest 30 usable daily prices. The service loads
+  its models at startup and exposes model metadata through `GET /health`.
+- A response that fails, exceeds three seconds or has insufficient history falls back to
+  `baseline-v0`. The baseline uses a seven-day moving average, 14-day slope and volatility.
+- A forecast requires at least seven usable days ending on a real Agmarknet price. At most
+  two interpolated days between reported prices can bridge a gap. Forecast figures and bands
+  continue to use the existing application fields.
+- Sell/hold advice and forecast-based rankings require real-price MAPE below the last-known-price
+  benchmark by more than `ADVICE_MIN_GAIN`. Each ML forecast uses its crop-specific score.
+  The backend continues to calculate best-mandi distances using OSRM with a Haversine fallback.
 
 ---
 
@@ -276,7 +275,7 @@ OSRM_BASE_URL=https://router.project-osrm.org
 SMS_PROVIDER=mock
 SMS_GATEWAY_TOKEN=
 ML_ENABLED=false
-ML_SERVICE_URL=http://localhost:8000
+ML_SERVICE_URL=http://127.0.0.1:8000
 ADVICE_MIN_GAIN=0
 TZ=Asia/Kolkata
 ```
@@ -306,6 +305,8 @@ Frontend (`frontend/.env`): `VITE_API_URL=http://localhost:4000/api`, and `VITE_
    exception in section 3.
 7. **Postman collection + README** with setup steps and the 2-minute demo script.
 
+8. **ML forecasting:** train locally, evaluate with held-out real prices, serve models and verify the backend fallback.
+
 After every phase: run the server, run `npm test`, show what changed, and wait.
 
 ---
@@ -326,11 +327,16 @@ After every phase: run the server, run `npm test`, show what changed, and wait.
 # backend
 cd backend && npm install
 npm run dev        # nodemon src/server.js
-npm run seed       # load sample data
 npm test           # jest
 
 # frontend
 cd frontend && npm install
 npm run dev        # http://localhost:5173
 npm run build
+
+# from the project root
+conda activate agrilink-ml
+python -m ml.train
+python -m pytest ml/tests
+npm run dev:all
 ```

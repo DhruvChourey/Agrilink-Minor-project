@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ArrowRight, PlusSquare, MessageSquare, Gavel, TrendingUp, LineChart, Truck, Package, Info, MapPin, Wallet } from 'lucide-react'
 import { useStore } from '../../lib/store.jsx'
-import { COMMODITIES, HISTORY, latest, change, forecastChange, rankMandis, FORECAST, commodity, MODEL_LABEL, FORECAST_NOTE, ADVICE_NOTE, hasAdvice } from '../../lib/data.js'
+import { COMMODITIES, HISTORY, latest, change, forecastChange, rankMandis, FORECAST, commodity, modelLabel, FORECAST_NOTE, ADVICE_NOTE, hasAdvice } from '../../lib/data.js'
+import { useModelInfo } from '../../lib/useModel.js'
 import { isMine } from '../../lib/live.js'
 import { inr, cx } from '../../lib/format.js'
 import { Delta, Badge, Spark, Segmented, CountUp, Ico } from '../../components/ui.jsx'
@@ -13,6 +14,7 @@ const TINT = { haldi: 'bg-gradient-to-br from-haldi-100 to-transparent', green: 
 
 export default function Dashboard() {
   const { state, t, actions } = useStore()
+  const model = useModelInfo()
   const [cid, setCid] = useState('onion')
   const [demoSms, setSms] = useState(true)
   // Live: the switch pauses or resumes all of this person's alerts
@@ -98,7 +100,7 @@ export default function Dashboard() {
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-ink-3">
             <span className="flex items-center gap-1.5"><i className="w-4 h-0.5 bg-field inline-block" />Last 30 days</span>
             {fch != null && <>
-              <span className="flex items-center gap-1.5"><i className="w-4 h-0.5 bg-haldi-600 inline-block" />Forecast · {MODEL_LABEL}</span>
+              <span className="flex items-center gap-1.5"><i className="w-4 h-0.5 bg-haldi-600 inline-block" />Forecast · {modelLabel(model)}</span>
               <span className="flex items-center gap-1.5"><i className="w-4 h-2 bg-haldi/25 inline-block" />Likely range</span>
             </>}
           </div>
@@ -189,7 +191,7 @@ export default function Dashboard() {
           ) })}
         </div>
       </section>
-      <p className="mt-6 text-[12px] text-ink-3 flex items-center gap-1.5"><Info size={13} />{state.live ? 'Prices are from data.gov.in where the mandi reported; other days are filled in or sample data.' : 'Demo mode with sample prices.'} Forecast: {MODEL_LABEL}.</p>
+      <p className="mt-6 text-[12px] text-ink-3 flex items-center gap-1.5"><Info size={13} />{state.live ? 'Prices are from data.gov.in where the mandi reported; other days are filled in or sample data.' : 'Demo mode with sample prices.'} Forecast: {modelLabel}.</p>
     </div>
   )
 }
